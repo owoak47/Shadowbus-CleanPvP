@@ -53,6 +53,45 @@ namespace Shadowbus.Server.SocketIO
         private readonly RealtimeMessageRouter _messageRouter =
             new RealtimeMessageRouter();
         private readonly object _connectionLock = new object();
+        private volatile bool _hasPendingDisconnectGrace;
+        private string _pendingDisconnectRoomId;
+        private string _pendingDisconnectPlayerId;
+        public bool HasPendingDisconnectGrace => _hasPendingDisconnectGrace;
+
+        public void ForceFinishPendingDisconnect()
+        {
+            string roomId = _pendingDisconnectRoomId;
+            string disconnectedPlayerId = _pendingDisconnectPlayerId;
+            if (!_hasPendingDisconnectGrace || string.IsNullOrEmpty(roomId) || string.IsNullOrEmpty(disconnectedPlayerId))
+                return;
+            _hasPendingDisconnectGrace = false;
+            GameRoom room = _rooms.GetRoom(roomId);
+            if (_running && room != null && room.State == RoomState.InGame &&
+                !HasActivePlayerConnection(roomId, disconnectedPlayerId))
+            {
+                string winnerId = FindOtherPlayerId(room, disconnectedPlayerId) ?? disconnectedPlayerId;
+                Plugin.Logger.LogInfo($"[SocketIO] Host manually skipped disconnect wait for {disconnectedPlayerId}; awarding win to {winnerId}.");
+                FinishBattle(
+                    room,
+                    _messageRouter.GetOrCreate(roomId),
+                    winnerId,
+                    ResultDisconnectWin,
+                    ResultDisconnectLose,
+                    "disconnect");
+            }
+        }
+
+        private static string FindOtherPlayerId(GameRoom room, string playerId)
+        {
+            if (room == null)
+                return null;
+            foreach (Player p in room.GetPlayers())
+            {
+                if (p != null && !string.Equals(p.PlayerId, playerId, StringComparison.Ordinal))
+                    return p.PlayerId;
+            }
+            return null;
+        }
         private TcpListener _listener;
         private Thread _listenerThread;
         private volatile bool _running;
@@ -712,20 +751,24 @@ namespace Shadowbus.Server.SocketIO
                     int graceSeconds = _config.DisconnectGraceSeconds;
                     if (graceSeconds <= 0)
                     {
+                        string winnerId = FindOtherPlayerId(room, connection.PlayerId) ?? connection.PlayerId;
                         FinishBattle(
                             room,
                             _messageRouter.GetOrCreate(room.RoomId),
-                            connection.PlayerId,
-                            ResultDisconnectLose,
+                            winnerId,
                             ResultDisconnectWin,
+                            ResultDisconnectLose,
                             "disconnect");
                     }
                     else
                     {
                         string disconnectedPlayerId = connection.PlayerId;
                         string roomId = room.RoomId;
+                        _pendingDisconnectRoomId = roomId;
+                        _pendingDisconnectPlayerId = disconnectedPlayerId;
+                        _hasPendingDisconnectGrace = true;
                         Plugin.Logger.LogInfo(
-                            $"[SocketIO] Player {disconnectedPlayerId} disconnected mid-battle; waiting up to {graceSeconds}s for reconnect...");
+                            $"[SocketIO] Player {disconnectedPlayerId} disconnected mid-battle; waiting up to {graceSeconds}s for reconnect (press F9 to finish immediately)...");
                         ThreadPool.QueueUserWorkItem(_ =>
                         {
                             try
@@ -736,32 +779,39 @@ namespace Shadowbus.Server.SocketIO
                                 {
                                     Thread.Sleep(500);
                                     waitedMs += 500;
-                                    if (!_running || room.State != RoomState.InGame)
+                                    if (!_running || room.State != RoomState.InGame || !_hasPendingDisconnectGrace)
+                                    {
+                                        _hasPendingDisconnectGrace = false;
                                         return;
+                                    }
                                     if (HasActivePlayerConnection(roomId, disconnectedPlayerId))
                                     {
+                                        _hasPendingDisconnectGrace = false;
                                         Plugin.Logger.LogInfo(
                                             $"[SocketIO] Player {disconnectedPlayerId} reconnected to room {roomId} within {waitedMs / 1000.0:F1}s!");
                                         return;
                                     }
                                 }
 
+                                _hasPendingDisconnectGrace = false;
                                 if (_running && room.State == RoomState.InGame &&
                                     !HasActivePlayerConnection(roomId, disconnectedPlayerId))
                                 {
+                                    string winnerId = FindOtherPlayerId(room, disconnectedPlayerId) ?? disconnectedPlayerId;
                                     Plugin.Logger.LogInfo(
-                                        $"[SocketIO] Player {disconnectedPlayerId} did not reconnect within {graceSeconds}s; finishing battle.");
+                                        $"[SocketIO] Player {disconnectedPlayerId} did not reconnect within {graceSeconds}s; awarding win to {winnerId}.");
                                     FinishBattle(
                                         room,
                                         _messageRouter.GetOrCreate(roomId),
-                                        disconnectedPlayerId,
-                                        ResultDisconnectLose,
+                                        winnerId,
                                         ResultDisconnectWin,
+                                        ResultDisconnectLose,
                                         "disconnect");
                                 }
                             }
                             catch (Exception ex)
                             {
+                                _hasPendingDisconnectGrace = false;
                                 Plugin.Logger.LogWarning($"[SocketIO] Disconnect grace watcher error: {ex.Message}");
                             }
                         });
@@ -977,6 +1027,16 @@ namespace Shadowbus.Server.SocketIO
                         ResultFirstcardWin,
                         ResultFirstcardLose,
                         "mulligan-timeout");
+                    return;
+                case 700: // OppoDisconnectVictory: sender is the remaining winner
+                    _hasPendingDisconnectGrace = false;
+                    FinishBattle(
+                        room,
+                        session,
+                        connection.PlayerId,
+                        ResultDisconnectWin,
+                        ResultDisconnectLose,
+                        "disconnect-judge");
                     return;
                 case 800: // ReceiveRetire: receiver is the winner
                     FinishBattle(
