@@ -42,7 +42,8 @@
 4. **下載並安裝本版模組**
    - 前往 **[Releases 最新版本](https://github.com/owoak47/Shadowbus-CleanPvP/releases/latest)** 下載：
      - `Shadowbus.dll` → 放入 `Shadowverse\BepInEx\plugins\Shadowbus.dll`（需已安裝 BepInEx 6 Unity.Mono x86 與 `Newtonsoft.Json.dll`）
-     - `Sync_And_Launch_CleanPvP.cmd` → 放入 `Shadowverse\` 根目錄
+     - `Sync_And_Launch_CleanPvP.cmd` → 放入 `Shadowverse\` 根目錄（一鍵同步素材 ＋ GitHub 自動更新 ＋ 啟動繁中雙人版）
+     - `Launch_ShadowAlter.cmd` → 放入 `Shadowverse\` 根目錄（選用：想單開連進 ShadowAlter 時雙擊即可，自動修正 TEMP 權限不閃退）
      - `Setup_Radmin_Host.cmd` → 放入 `Shadowverse\` 根目錄
 5. **放行 Radmin 專用防火牆（想當房主開房必做，只做一次）**
    - 雙擊 **`Setup_Radmin_Host.cmd`**，跳出系統管理員確認按 **「是」**。
