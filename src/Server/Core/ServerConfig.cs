@@ -76,9 +76,9 @@ namespace Shadowbus.Server.Core
         public int RoomTimeout { get; set; } = 60;
 
         /// <summary>
-        /// 对战中断线重连宽限秒数（0 表示断线立刻判负；默认 60 秒）
+        /// 对战中断线重连宽限秒数（0 表示断线立刻判负；默认 15 秒）
         /// </summary>
-        public int DisconnectGraceSeconds { get; set; } = 60;
+        public int DisconnectGraceSeconds { get; set; } = 15;
 
         /// <summary>
         /// 详细日志
