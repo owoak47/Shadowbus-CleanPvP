@@ -17,7 +17,7 @@ namespace Shadowbus
     {
         public const string RepoOwner = "owoak47";
         public const string RepoName = "Shadowbus-CleanPvP";
-        public const string CurrentVersion = "v2.5.1-pvp.1";
+        public const string CurrentVersion = "v2.5.1-pvp.3";
 
         private static readonly string LatestApiUrl =
             $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases/latest";
