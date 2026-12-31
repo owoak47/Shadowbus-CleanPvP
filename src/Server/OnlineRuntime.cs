@@ -25,6 +25,8 @@ namespace Shadowbus.Server
 
         public static bool IsEnabled { get; private set; }
         public static bool IsServerRunning => _server != null && _server.IsRunning;
+        public static bool IsWaitingForOpponentReconnect => _server != null && _server.HasPendingDisconnectGrace;
+        public static void ForceFinishPendingDisconnect() => _server?.ForceFinishPendingDisconnect();
         public static string RoomCode => !string.IsNullOrEmpty(CurrentRoomInfo?.RoomCode)
             ? CurrentRoomInfo.RoomCode
             : _server?.RoomCode;
