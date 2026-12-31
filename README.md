@@ -24,5 +24,8 @@
 1. 從右側 **[Releases](https://github.com/owoak47/Shadowbus-CleanPvP/releases/latest)** 下載：
    - `Shadowbus.dll` → 放進你的 Steam 遊戲目錄 `Shadowverse\BepInEx\plugins\Shadowbus.dll`
    - `一鍵更新並啟動_Shadowverse.cmd`（選用）→ 放在 `Shadowverse\` 根目錄，以後雙擊它即可先更新再進遊戲。
-2. 若使用 Radmin VPN 連線，開房方執行一次 `模式2_Radmin直連_僅限VPN網段.cmd` 放行僅限 Radmin 網段（`26.0.0.0/8`）的 `TCP 29600` 防火牆規則即可。
-3. 之後只要本專案發布新 Release，你的遊戲就會**自動更新**，無需再手動下載覆蓋！
+2. 若使用 Radmin VPN 連線，開房方執行一次 `Setup_Radmin_Host.cmd` 放行僅限 Radmin 網段（`26.0.0.0/8`）的 `TCP 29600` 防火牆規則即可。
+3. **（選用）私人資源同步接口 `Sync_Assets.cmd`**：
+   - 本專案**不內嵌**任何第三方或版權資源網址。
+   - 若房主私下提供自架鏡像網址（例如 Radmin 內網 `http://26.x.x.x:29605`、私人 `.zip` 連結或本機備份路徑），執行 `Sync_Assets.cmd` 並貼上私訊取得的位址，即可自動增量同步缺少的素材到 `%USERPROFILE%\AppData\LocalLow\Cygames\Shadowverse\`（已存在的檔案會自動跳過，並將位址保存在本機 `Mods\asset_source.txt`）。
+4. 之後只要本專案發布新 Release，你的遊戲就會**自動更新**，無需再手動下載覆蓋！
