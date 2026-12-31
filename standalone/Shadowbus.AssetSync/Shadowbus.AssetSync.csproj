@@ -3,7 +3,7 @@
     <TargetFramework>net46</TargetFramework>
     <LangVersion>10</LangVersion>
     <AssemblyName>Shadowbus.AssetSync</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <GameDir Condition="'$(GameDir)'==''">$(SHADOWVERSE_DIR)</GameDir>
   </PropertyGroup>
   <ItemGroup>

@@ -1,46 +1,42 @@
-"""Shadowbus 本機私人素材分享。只傳送核對通過的資料。"""
-from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
+"""CleanPvP .9 只允許兩個指定版本的對戰資料檔，索引順序固定。"""
 import hashlib
 import os
-import re
-import sqlite3
+from pathlib import Path
 import stat
 
-CARD = "109644c58a9ea638c637002d15215da922959281fa8e5509a35455b6cc175911"
-DB = "560d3ed7b25478d29a2f45e5fb6a959bc83b8b407f57038b56c221d255e538f1"
-ROOT = Path.home()/"AppData/LocalLow/Cygames/Shadowverse"
-HOME = Path(os.environ["LOCALAPPDATA"])/"ShadowbusCleanPvP"/"Host"
-CATALOG = HOME/"index.tsv"
-MAX_SIZE = 128*1024*1024
+
+ROOT = Path.home() / "AppData/LocalLow/Cygames/Shadowverse"
+HOME = Path(os.environ["LOCALAPPDATA"]) / "ShadowbusCleanPvP" / "Host"
+FILES = (
+    ("cardmaster/card_master_1", 15585648,
+     "109644c58a9ea638c637002d15215da922959281fa8e5509a35455b6cc175911"),
+    ("a/master_skilldesctext.unity3d", 2546804,
+     "4e528ceecb575b4f9d872907c3e0ec260032c13b23ed0b67718904f131f6a3ee"),
+)
+INDEX = "".join(f"{rel}\t{size}\t{digest}\n" for rel, size, digest in FILES).encode("ascii")
+PIN = "c71c191b2b714d3e80479564d2b0d472542574467de6b08ebe58a58412b353e0"
+
 
 def safe_file(root, rel):
-    if not re.fullmatch(r"(?:manifest\.db|cardmaster/card_master_1|(?:manifest|[absfmv])/[a-zA-Z0-9_.-]+)", rel) or ".." in rel:
-        raise ValueError("不接受的資料類型")
-    p = root/rel
-    for folder in (p, *p.parents):
-        if folder.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise ValueError("略過連結")
-        if folder == root:
-            break
-    if not p.is_file() or not 0 < p.stat().st_size <= MAX_SIZE:
-        raise ValueError("檔案大小無效")
+    size = next((size for name, size, _ in FILES if name == rel), None)
+    if size is None:
+        raise ValueError("不允許分享指定清單以外的檔案。")
+    root = Path(root).absolute()
+    p = root / rel
+    for item in (p, *p.parents):
+        if item.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("檔案路徑不可使用連結。")
+    if not p.is_file() or p.stat().st_size != size:
+        raise ValueError("對戰資料大小與本版不符。")
     return p
 
-def build_index(root):
-    def line(rel):
-        f = safe_file(root,rel)
-        with f.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        return f"{rel}\t{f.stat().st_size}\t{digest}\n"
-    meta = [line("cardmaster/card_master_1"),line("manifest.db")]
-    if meta[0].split()[2] != CARD or meta[1].split()[2] != DB:
-        raise ValueError("卡檔或資料庫與此版不符")
-    with sqlite3.connect((root/"manifest.db").as_uri()+"?mode=ro&immutable=1",uri=True) as db:
-        names = [r[0] for r in db.execute("SELECT k FROM t")]
-    paths = [k if "/" in k else ("a/" if k.endswith(".unity3d") else "manifest/")+k for k in names]
-    if len(paths)!=52789 or len(set(paths))!=52789:
-        raise ValueError("素材清單不符")
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        return ("".join(meta)+"".join(pool.map(line,sorted(paths)))).encode("ascii")
 
+def build_index(root):
+    """每次從本機驗證兩個固定檔案，絕不讀取舊版大清單或掃描其他素材。"""
+    if hashlib.sha256(INDEX).hexdigest() != PIN:
+        raise ValueError("對戰清單不符，已停止分享。")
+    for rel, _, digest in FILES:
+        with safe_file(root, rel).open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                raise ValueError(f"對戰資料版本不符，已停止分享。檔案 {rel}")
+    return INDEX

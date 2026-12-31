@@ -1,219 +1,258 @@
 @echo off
+setlocal
 chcp 65001 >nul
-set "SV_SCRIPT_DIR=%~dp0"
+set "SV_SCRIPT_FILE=%~f0"
 set "SV_MODE_FLAG=%~1"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$s = [IO.File]::ReadAllText('%~f0', [Text.UTF8Encoding]::new($false)); $m = '#__PS_' + 'START__'; $i = $s.IndexOf($m); Invoke-Expression $s.Substring($i)"
+powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$s=[IO.File]::ReadAllText($env:SV_SCRIPT_FILE,[Text.Encoding]::UTF8); $m='#__PS_'+'START__'; $i=$s.IndexOf($m); if ($i -lt 0) { exit 1 }; & ([scriptblock]::Create($s.Substring($i)))"
 exit /b %ERRORLEVEL%
 #__PS_START__
-$scriptDir = $env:SV_SCRIPT_DIR
-$modeFlag = $env:SV_MODE_FLAG
-$ErrorActionPreference = 'Continue'
+$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$t0 = Get-Date
+$scriptDir = [IO.Path]::GetDirectoryName($env:SV_SCRIPT_FILE)
+$dryRun = $env:SV_MODE_FLAG -eq '--dry-run'
+$syncOnly = $env:SV_MODE_FLAG -eq '--sync-only'
+$script:pendingSync = $false
+$ll = Join-Path $env:USERPROFILE 'AppData\LocalLow\Cygames\Shadowverse'
+$batch = (Get-Date -Format 'yyyyMMdd_HHmmss_fff') + '_' + $PID
 
-Write-Host '============================================================'
-Write-Host '  Shadowverse CleanPvP - Full Auto-Detect Launcher'
-Write-Host '============================================================'
-
-# [1/5] Auto-detect Steam Shadowverse directory (self -> Steam registry + libraryfolders.vdf -> common drives)
-$svDir = if ($scriptDir) { $scriptDir.TrimEnd('\') } else { (Get-Location).Path }
-if (-not (Test-Path (Join-Path $svDir 'Shadowverse.exe'))) {
-    $cands = @()
-    $stReg = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
-    if ($stReg) {
-        $stRoot = $stReg -replace '/', '\'
-        $cands += Join-Path $stRoot 'steamapps\common\Shadowverse'
-        $vdf = Join-Path $stRoot 'steamapps\libraryfolders.vdf'
-        if (Test-Path $vdf) {
-            foreach ($m in [regex]::Matches((Get-Content $vdf -Raw), '"path"\s+"([^"]+)"')) {
-                $lib = $m.Groups[1].Value -replace '\\\\', '\'
-                $cands += Join-Path $lib 'steamapps\common\Shadowverse'
+function Find-SteamGame {
+    $candidates = @($scriptDir)
+    $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
+    if ($steam) {
+        $steam = $steam.Replace('/', '\')
+        $candidates += Join-Path $steam 'steamapps\common\Shadowverse'
+        $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
+        if ([IO.File]::Exists($vdf)) {
+            foreach ($match in [regex]::Matches([IO.File]::ReadAllText($vdf), '"path"\s+"([^"]+)"')) {
+                $library = $match.Groups[1].Value.Replace('\\', '\')
+                $candidates += Join-Path $library 'steamapps\common\Shadowverse'
             }
         }
     }
-    $cands += @(
+    $candidates += @(
         'E:\SteamLibrary\steamapps\common\Shadowverse',
         'D:\SteamLibrary\steamapps\common\Shadowverse',
         'C:\Program Files (x86)\Steam\steamapps\common\Shadowverse'
     )
-    foreach ($c in ($cands | Select-Object -Unique)) {
-        if (Test-Path (Join-Path $c 'Shadowverse.exe')) { $svDir = $c; break }
+    foreach ($candidate in ($candidates | Select-Object -Unique)) {
+        if ([IO.File]::Exists((Join-Path $candidate 'Shadowverse.exe'))) { return $candidate }
     }
 }
-Write-Host "[1/5 遊戲目錄] $svDir"
 
-# [2/5] Auto-detect ShadowAlter (saved -> running process -> Desktop/Downloads/all local drives depth 2)
-$cfgSa = Join-Path $svDir 'Mods\shadowalter_path.txt'
-$saDir = $null
-$saExe = $null
-if (Test-Path $cfgSa) {
-    $saved = (Get-Content $cfgSa -Raw).Trim([char]0xFEFF, ' ', "`r", "`n", '"')
-    if ($saved -and (Test-Path $saved)) { $saDir = $saved }
+function Resolve-AlterDir($path) {
+    if (-not $path) { return }
+    if ([IO.File]::Exists((Join-Path $path 'ShadowAlter-en\ShadowAlter.exe'))) { return $path }
+    if ([IO.File]::Exists((Join-Path $path 'ShadowAlter.exe'))) {
+        if ((Split-Path $path -Leaf) -eq 'ShadowAlter-en') { return (Split-Path $path -Parent) }
+        return $path
+    }
 }
-if (-not $saDir) {
+
+function Find-AlterDir($gameDir) {
+    $cfg = Join-Path $gameDir 'Mods\shadowalter_path.txt'
+    if ([IO.File]::Exists($cfg)) {
+        $saved = [IO.File]::ReadAllText($cfg).Trim().Trim('"')
+        $hit = Resolve-AlterDir $saved
+        if ($hit) { return $hit }
+    }
     $proc = Get-Process ShadowAlter -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($proc -and $proc.Path) { $saDir = Split-Path (Split-Path $proc.Path -Parent) -Parent }
-}
-if (-not $saDir) {
-    $skipDirs = @('Windows','Program Files','Program Files (x86)','ProgramData','Users','$Recycle.Bin','System Volume Information','Recovery','PerfLogs')
+    if ($proc.Path) {
+        $hit = Resolve-AlterDir (Split-Path $proc.Path -Parent)
+        if ($hit) { return $hit }
+    }
+    $skip = @('Windows','Program Files','Program Files (x86)','ProgramData','Users','$Recycle.Bin','System Volume Information','Recovery','PerfLogs')
     $roots = @("$env:USERPROFILE\Desktop", "$env:USERPROFILE\Downloads")
-    foreach ($drv in (Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free -ne $null -and $_.Name.Length -eq 1 })) {
-        $roots += ($drv.Name + ':\')
-    }
-    foreach ($r in ($roots | Select-Object -Unique)) {
-        if (-not (Test-Path $r)) { continue }
-        $hit = Get-ChildItem $r -Directory -Filter '*ShadowAlter*' -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $hit) {
-            foreach ($d1 in (Get-ChildItem $r -Directory -ErrorAction SilentlyContinue)) {
-                if ($skipDirs -contains $d1.Name) { continue }
-                $hit = Get-ChildItem $d1.FullName -Directory -Filter '*ShadowAlter*' -ErrorAction SilentlyContinue | Select-Object -First 1
-                if ($hit) { break }
+    $roots += (Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free -ne $null -and $_.Name.Length -eq 1 -and -not $_.DisplayRoot }).Root
+    foreach ($root in ($roots | Where-Object { $_ } | Select-Object -Unique)) {
+        if (-not [IO.Directory]::Exists($root)) { continue }
+        $level = Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notin $skip -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }
+        foreach ($dir in $level) {
+            if ($dir.Name -like '*ShadowAlter*') {
+                $hit = Resolve-AlterDir $dir.FullName
+                if ($hit) { return $hit }
             }
         }
-        if ($hit) { $saDir = $hit.FullName; break }
+        foreach ($dir in $level) {
+            foreach ($child in (Get-ChildItem -LiteralPath $dir.FullName -Directory -Filter '*ShadowAlter*' -ErrorAction SilentlyContinue)) {
+                $hit = Resolve-AlterDir $child.FullName
+                if ($hit) { return $hit }
+            }
+        }
     }
 }
-if ($saDir) {
-    if (Test-Path (Join-Path $saDir 'ShadowAlter-en\ShadowAlter.exe')) { $saExe = Join-Path $saDir 'ShadowAlter-en\ShadowAlter.exe' }
-    elseif (Test-Path (Join-Path $saDir 'ShadowAlter.exe')) { $saExe = Join-Path $saDir 'ShadowAlter.exe' }
-    if ($saExe) {
-        New-Item -ItemType Directory -Path (Join-Path $svDir 'Mods') -Force | Out-Null
-        [IO.File]::WriteAllText($cfgSa, $saDir, [Text.UTF8Encoding]::new($false))
+
+function Assert-LocalPath($path) {
+    $part = [IO.Path]::GetFullPath($path)
+    if ($part -notmatch '^[A-Za-z]:\\') { throw '僅接受本機檔案路徑' }
+    while ($part) {
+        if ([IO.File]::Exists($part) -or [IO.Directory]::Exists($part)) {
+            if ([IO.File]::GetAttributes($part) -band [IO.FileAttributes]::ReparsePoint) { throw '略過含連結的檔案或資料夾' }
+        }
+        $part = [IO.Path]::GetDirectoryName($part)
     }
 }
-Write-Host ("[2/5 ShadowAlter] " + $(if ($saExe) { $saExe } else { '未自動偵測到（將沿用現有 LocalLow 素材）' }))
 
-# [3/5] Auto-diff & auto-backup LocalLow vs ShadowAlter (card_master_1 + manifest.db + master_*.unity3d + missing assets)
-$ll = Join-Path $env:USERPROFILE 'AppData\LocalLow\Cygames\Shadowverse'
-if ($saDir) {
-    $saRes = @(
-        'ShadowAlter-en\Client\UserData\en\Cygames\Shadowverse',
-        'Client\UserData\en\Cygames\Shadowverse',
-        'ShadowAlter-en\Client\UserData\ja\Cygames\Shadowverse',
-        'Client\UserData\ja\Cygames\Shadowverse'
-    ) | ForEach-Object { Join-Path $saDir $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+function Test-VerifiedFile($path, [long]$size, $digest) {
+    Assert-LocalPath $path
+    if (-not [IO.File]::Exists($path) -or ([IO.FileInfo]::new($path)).Length -ne $size) { return $false }
+    return ((Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash -eq $digest)
+}
 
-    $cmSrc = @((Join-Path $saDir 'tmp'), $env:TEMP, $saDir) |
-        Where-Object { Test-Path $_ } |
-        ForEach-Object { Get-ChildItem $_ -Filter 'card_master_1' -Recurse -ErrorAction SilentlyContinue } |
-        Sort-Object Length -Descending | Select-Object -First 1
-
-    if (-not $saRes -and -not $cmSrc -and $saExe) {
-        Write-Host '[3/5 資源對齊] 偵測到 ShadowAlter 尚未初始化下載素材！'
-        if ($modeFlag -ne '--dry-run') {
-            $saTmp = Join-Path $saDir 'tmp'
-            New-Item -ItemType Directory -Path $saTmp -Force | Out-Null
-            $env:TEMP = $saTmp; $env:TMP = $saTmp
-            Start-Process -FilePath $saExe -WorkingDirectory (Split-Path $saExe -Parent)
-        }
-        exit 0
+# 暫存檔與目標在同一目錄。先驗證，再以原子替換保留舊版，最後重讀確認。
+function Install-VerifiedFile($stage, $dest, $bak, [long]$size, $digest) {
+    if (-not (Test-VerifiedFile $stage $size $digest)) { throw '暫存檔的大小或 SHA-256 不符，取消替換' }
+    $existing = [IO.File]::Exists($dest)
+    if ($existing) {
+        Assert-LocalPath $bak
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($bak))
+        [IO.File]::Replace($stage, $dest, $bak, $true)
+    } else {
+        [IO.File]::Move($stage, $dest)
     }
+    try {
+        if (-not (Test-VerifiedFile $dest $size $digest)) { throw '寫入後驗證失敗' }
+    } catch {
+        if ($existing) { [IO.File]::Replace($bak, $dest, $stage, $true) }
+        else { [IO.File]::Delete($dest) }
+        throw
+    }
+}
 
-    $ts = Get-Date -Format 'yyyyMMdd_HHmmss'
-    $bakDir = Join-Path (Join-Path $ll '_backup_before_sync') $ts
-    $copied = 0; $updated = 0; $backedUp = 0
-    New-Item -ItemType Directory -Path $ll -Force | Out-Null
-
-    function Sync-One($srcF, $relP, $hashChk) {
-        $dstF = Join-Path $ll $relP
-        if (-not (Test-Path $dstF)) {
-            New-Item -ItemType Directory -Path (Split-Path $dstF -Parent) -Force | Out-Null
-            Copy-Item $srcF $dstF -Force
-            $script:copied++
-            return
+function Get-BattleSources($alter, $relative) {
+    if ($alter) {
+        if ($relative -eq 'cardmaster\card_master_1') {
+            foreach ($kind in 'base','server-cardmaster') {
+                Join-Path $alter "$kind\card_master_1"
+                Join-Path $alter "runtime\$kind\card_master_1"
+            }
+            $tmp = Join-Path $alter 'tmp'
+            foreach ($dir in (Get-ChildItem -LiteralPath $tmp -Directory -Filter 'Re-Shadowverse-*' -ErrorAction SilentlyContinue)) {
+                Join-Path $dir.FullName 'runtime\base\card_master_1'
+                Join-Path $dir.FullName 'runtime\server-cardmaster\card_master_1'
+            }
         }
+        foreach ($sub in @('ShadowAlter-en\Client\UserData', 'Client\UserData')) {
+            foreach ($lang in @('cht','en','ja')) {
+                Join-Path $alter "$sub\$lang\Cygames\Shadowverse\$relative"
+            }
+        }
+    }
+    foreach ($folder in (@($scriptDir, $svDir) | Select-Object -Unique)) {
+        Join-Path $folder "LocalLow_Assets\$relative"
+        if ((Split-Path $folder -Leaf) -eq 'Game') {
+            Join-Path (Split-Path $folder -Parent) "LocalLow_Assets\$relative"
+        }
+    }
+}
+
+function Sync-BattleFile($relative, [long]$size, $digest) {
+    $dest = Join-Path $ll $relative
+    if (Test-VerifiedFile $dest $size $digest) {
+        Write-Host "  已驗證，無需更新 $relative"
+        return
+    }
+    $src = $null
+    foreach ($candidate in (Get-BattleSources $saDir $relative)) {
         try {
-            $diff = ((Get-Item $srcF).Length -ne (Get-Item $dstF).Length)
-            if (-not $diff -and $hashChk) {
-                $h1 = (Get-FileHash $srcF -Algorithm SHA256 -ErrorAction Stop).Hash
-                $h2 = (Get-FileHash $dstF -Algorithm SHA256 -ErrorAction Stop).Hash
-                $diff = ($h1 -ne $h2)
-            }
-            if ($diff) {
-                $bakF = Join-Path $bakDir $relP
-                New-Item -ItemType Directory -Path (Split-Path $bakF -Parent) -Force | Out-Null
-                Copy-Item $dstF $bakF -Force -ErrorAction Stop
-                Copy-Item $srcF $dstF -Force -ErrorAction Stop
-                $script:backedUp++
-                $script:updated++
-            }
-        } catch {
-            Write-Host "     (略過使用中的檔案: $relP)"
-        }
+            if (Test-VerifiedFile $candidate $size $digest) { $src = $candidate; break }
+        } catch { Write-Host "  無法讀取來源 $candidate" }
     }
-
-    if ($cmSrc) { Sync-One $cmSrc.FullName 'cardmaster\card_master_1' $true }
-    if ($saRes) {
-        if (Test-Path (Join-Path $saRes 'manifest.db')) {
-            Sync-One (Join-Path $saRes 'manifest.db') 'manifest.db' $true
-        }
-        foreach ($m in (Get-ChildItem (Join-Path $saRes 'a') -Filter 'master_*.unity3d' -File -ErrorAction SilentlyContinue)) {
-            Sync-One $m.FullName ('a\' + $m.Name) $true
-        }
-        $saCount = if (Test-Path (Join-Path $saRes 'a')) { [IO.Directory]::GetFiles((Join-Path $saRes 'a')).Length } else { 0 }
-        $llCount = if (Test-Path (Join-Path $ll 'a')) { [IO.Directory]::GetFiles((Join-Path $ll 'a')).Length } else { 0 }
-        if ($llCount -lt $saCount) {
-            Write-Host "[3/5 資源對齊] 偵測到缺少素材 (LocalLow=$llCount < ShadowAlter=$saCount)，正在補齊..."
-            & robocopy $saRes $ll /E /XC /XN /XO /MT:8 /NFL /NDL /NJH /NJS | Out-Null
-            $copied += ($saCount - $llCount)
-        }
+    if (-not $src) {
+        $script:pendingSync = $true
+        Write-Host "  未能對齊 $relative，找不到符合指定 SHA-256 的來源。保留原狀，請確認房主同步服務或本機資料。"
+        return
     }
-    if ($backedUp -gt 0) {
-        Write-Host "[3/5 資源對齊] 已將 $backedUp 個不一致原檔備份至 $bakDir 並更新完成！"
-    } else {
-        Write-Host "[3/5 資源對齊] OK！card_master_1 與核心素材已與 ShadowAlter 完全一致 (補齊=$copied)"
-    }
-} else {
-    Write-Host '[3/5 資源對齊] 沿用現有 LocalLow 素材。'
+    if ($dryRun) { Write-Host "  預計更新 $relative，來源為 $src"; return }
+    $bak = Join-Path $ll "_backup_before_sync\$batch\$relative"
+    $stage = $dest + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
+    try {
+        [IO.File]::Copy($src, $stage)
+        Install-VerifiedFile $stage $dest $bak $size $digest
+        Write-Host "  已更新並驗證 $relative"
+        if ([IO.File]::Exists($bak)) { Write-Host "  原檔備份於 $bak" }
+    } finally { [IO.File]::Delete($stage) }
 }
 
-# [4/5] Auto-detect Radmin VPN & Firewall rule
-$rip = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -like '26.*' } | Select-Object -First 1).IPAddress
-if ($rip) {
-    $null = & netsh advfirewall firewall show rule name=Shadowbus_Radmin_29600 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "[4/5 Radmin防火牆] 偵測到 Radmin ($rip) 但尚未放行 29600！"
-        if ($modeFlag -ne '--dry-run') {
-            Start-Process -FilePath 'netsh.exe' -Verb RunAs -Wait -ArgumentList 'advfirewall firewall add rule name=Shadowbus_Radmin_29600 dir=in action=allow protocol=TCP localport=29600 remoteip=26.0.0.0/8'
-        } else {
-            Write-Host '     (dry-run 模式跳過 UAC 彈窗)'
-        }
-    } else {
-        Write-Host "[4/5 Radmin防火牆] OK ($rip, 規則已存在)"
+function Update-Plugin {
+    $repo = 'owoak47/Shadowbus-CleanPvP'
+    $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers @{'User-Agent'='Shadowbus-Auto'} -TimeoutSec 6
+    $tag = [string]$rel.tag_name
+    $assets = @($rel.assets | Where-Object { $_.name -ceq 'Shadowbus.dll' })
+    if ($tag -cnotmatch '^v\d+\.\d+\.\d+-pvp\.\d+$' -or $assets.Count -ne 1) { throw '找不到可驗證的正式版 Shadowbus.dll' }
+    $asset = $assets[0]
+    $url = "https://github.com/$repo/releases/download/$tag/Shadowbus.dll"
+    if ($asset.browser_download_url -cne $url -or $asset.digest -notmatch '^sha256:([0-9a-f]{64})$' -or -not $asset.digest) {
+        throw 'GitHub 附件網址或 SHA-256 不符合要求'
     }
-} else {
-    $rvGui = 'C:\Program Files (x86)\Radmin VPN\RvRvpnGui.exe'
-    if (Test-Path $rvGui) { Write-Host '[4/5 Radmin防火牆] 偵測到已裝 Radmin 但未啟動，建議開啟。' }
-    else { Write-Host '[4/5 Radmin防火牆] 未裝 Radmin，將自動退回內建免防火牆隧道。' }
+    $digest = $asset.digest.Substring(7)
+    $size = [long]$asset.size
+    if ($size -le 0) { throw 'GitHub 附件缺少有效長度' }
+    $dest = Join-Path $pDir 'Shadowbus.dll'
+    if (Test-VerifiedFile $dest $size $digest) { Write-Host "  已驗證目前版本 $tag"; return }
+    $stage = $dest + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+    $bak = Join-Path $svDir "Mods\_backup_before_sync\$batch\Shadowbus.dll.bak"
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $stage -TimeoutSec 30
+        Install-VerifiedFile $stage $dest $bak $size $digest
+        Write-Host "  已更新並驗證 Shadowbus.dll $tag"
+    } finally { [IO.File]::Delete($stage) }
 }
 
-# [5/5] Auto-check GitHub Release for Shadowbus.dll
+Write-Host 'Shadowverse CleanPvP   |   既有 Steam 遊戲的對戰資料同步與啟動'
+if ($dryRun) { Write-Host '預覽模式，僅檢查本機檔案。' }
+
+$svDir = Find-SteamGame
+if (-not $svDir) { Write-Host '[1/5] 找不到已安裝的 Shadowverse，請先以 Steam 安裝遊戲。此腳本不安裝遊戲本體。'; exit 1 }
+Write-Host "[1/5 遊戲目錄] $svDir"
 $pDir = Join-Path $svDir 'BepInEx\plugins'
-$vFile = Join-Path $pDir 'shadowbus_version.txt'
-$cur = if (Test-Path $vFile) { (Get-Content $vFile -Raw).Trim() } else { '' }
-try {
-    $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/owoak47/Shadowbus-CleanPvP/releases/latest' -Headers @{'User-Agent'='Shadowbus-Auto'} -TimeoutSec 6
-    $tag = $rel.tag_name
-    $asset = $rel.assets | Where-Object { $_.name -eq 'Shadowbus.dll' } | Select-Object -First 1
-    if ($asset -and ($cur -ne $tag -or -not (Test-Path (Join-Path $pDir 'Shadowbus.dll')))) {
-        Write-Host "[5/5 自動更新] 下載新版 $tag ..."
-        $tmp = Join-Path $pDir 'Shadowbus.dll.tmp'
-        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmp -TimeoutSec 20
-        if ((Get-Item $tmp).Length -gt 100000) {
-            Move-Item $tmp (Join-Path $pDir 'Shadowbus.dll') -Force
-            Set-Content $vFile $tag -Encoding ASCII
-            Write-Host "[5/5 自動更新] 已更新至 $tag"
-        }
-    } else {
-        Write-Host "[5/5 自動更新] OK (已是最新 $tag)"
-    }
-} catch {
-    Write-Host "[5/5 自動更新] 略過 ($($_.Exception.Message))"
+if (-not [IO.Directory]::Exists($pDir)) { Write-Host '[1/5] 缺少 BepInEx\plugins，請先將 CleanPvP 模組包解壓到既有遊戲目錄。'; exit 1 }
+
+$saDir = $null
+try { $saDir = Find-AlterDir $svDir }
+catch { Write-Host "[2/5] 無法讀取 ShadowAlter 設定，$($_.Exception.Message)" }
+if ($saDir) { Write-Host "[2/5 ShadowAlter] $saDir" }
+else { Write-Host '[2/5 ShadowAlter] 未找到，會檢查 LocalLow_Assets 與既有檔案。' }
+
+if (-not $dryRun -and (Get-Process -Name Shadowverse,ShadowAlter -ErrorAction SilentlyContinue)) {
+    Write-Host '請先關閉正在執行的 Shadowverse 或 ShadowAlter，已略過本次更新。'
+    exit 2
+}
+Write-Host '[3/5 對戰資料] 僅核對卡檔與技能說明。'
+$files = @(
+    @{ relative='cardmaster\card_master_1'; size=15585648; digest='109644c58a9ea638c637002d15215da922959281fa8e5509a35455b6cc175911' },
+    @{ relative='a\master_skilldesctext.unity3d'; size=2546804; digest='4e528ceecb575b4f9d872907c3e0ec260032c13b23ed0b67718904f131f6a3ee' }
+)
+foreach ($entry in $files) {
+    try { Sync-BattleFile @entry }
+    catch { $script:pendingSync = $true; Write-Host "  $($entry.relative) 無法完成驗證或更新，$($_.Exception.Message)" }
 }
 
-$dt = [math]::Round(((Get-Date) - $t0).TotalSeconds, 2)
-Write-Host "[完成] 全部 5 項自動偵測耗時 ${dt} 秒！"
-if ($modeFlag -ne '--dry-run') {
-    Start-Process 'steam://rungameid/453480'
+if ($syncOnly) {
+    if ($script:pendingSync) { exit 2 }
+    exit 0
 }
+if ($dryRun) {
+    Write-Host '[4/5 防火牆] 預覽模式略過。'
+    Write-Host '[5/5 GitHub] 預覽模式略過更新與啟動。'
+    exit 0
+}
+
+try {
+    $rip = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -like '26.*' -and $_.InterfaceAlias -like '*Radmin*' } | Select-Object -First 1
+    if ($rip) {
+        $null = & netsh.exe advfirewall firewall show rule name=Shadowbus_Radmin_29600 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host '[4/5 Radmin] 正在請求允許 Radmin 網段使用 TCP 29600。'
+            $rule = Start-Process -FilePath 'netsh.exe' -Verb RunAs -Wait -PassThru -ArgumentList 'advfirewall firewall add rule name=Shadowbus_Radmin_29600 dir=in action=allow protocol=TCP localport=29600 remoteip=26.0.0.0/8'
+            if ($rule.ExitCode -ne 0) { throw '防火牆規則未建立' }
+        } else { Write-Host '[4/5 Radmin] 已有防火牆規則。' }
+    } else { Write-Host '[4/5 Radmin] 未偵測到使用中的 Radmin 網卡，略過防火牆檢查。' }
+} catch { Write-Host "[4/5 Radmin] 無法設定防火牆，$($_.Exception.Message)" }
+
+Write-Host '[5/5 GitHub] 檢查 Shadowbus.dll'
+try { Update-Plugin }
+catch { Write-Host "  未完成更新，$($_.Exception.Message)" }
+Start-Process 'steam://rungameid/453480'

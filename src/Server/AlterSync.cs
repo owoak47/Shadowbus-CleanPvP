@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -12,7 +12,7 @@ namespace Shadowbus.Server
 {
     internal static class AlterSync
     {
-        internal const string BaseHash = "109644c58a9ea638c637002d15215da922959281fa8e5509a35455b6cc175911";
+        internal const string BaseHash = AssetSync.Known.CardHash;
         internal static volatile string Manifest;
         internal static volatile bool Patched;
         private static volatile string notice;
@@ -64,8 +64,12 @@ namespace Shadowbus.Server
         }
         private static string Build(CardMaster master=null)
         {
-            string path=Path.Combine(Application.persistentDataPath,"cardmaster","card_master_1");
-            if(FileHash(path)!=BaseHash) throw new InvalidDataException("卡檔不符合 Alter 基準 109644c58a9ea638");
+            string path=Path.Combine(Application.persistentDataPath,AssetSync.Known.Card);
+            if(!AssetSync.Known.Matches(path,AssetSync.Known.CardSize,BaseHash))
+                throw new InvalidDataException("卡檔不符合 Alter 基準，請按 F7 同步並重開遊戲");
+            string skill=Path.Combine(Application.persistentDataPath,AssetSync.Known.Skill);
+            if(!AssetSync.Known.Matches(skill,AssetSync.Known.SkillSize,AssetSync.Known.SkillHash))
+                throw new InvalidDataException("技能說明檔不符合 Alter 基準，請按 F7 同步並重開遊戲");
             if(Patched || Directory.GetFiles(Plugin.CardMasterPath,"*.json").Length!=0)
                 throw new InvalidDataException("請停用 Mods/CardMaster 內的 JSON 改卡並重開遊戲");
             var cards=(master??CardMaster.GetInstanceForBattle()).GetAllParameters().Where(c=>c!=null).OrderBy(c=>c.CardId).ToList();
@@ -97,12 +101,14 @@ namespace Shadowbus.Server
                     Plugin.Logger.LogInfo("[AlterSync] Alter 環境驗證完成 "+actual);
                     return null;
                 }
+                Manifest=null;
                 Notify(error);
                 return error;
             }
             catch(Exception e)
             {
                 string error="環境驗證失敗，"+e.Message;
+                Manifest=null;
                 Notify(error);
                 return error;
             }

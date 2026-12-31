@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -18,7 +18,7 @@ namespace Shadowbus
     {
         public const string RepoOwner = "owoak47";
         public const string RepoName = "Shadowbus-CleanPvP";
-        public const string CurrentVersion = "v2.5.1-pvp.7";
+        public const string CurrentVersion = "v2.5.1-pvp.9";
 
         private static readonly string LatestApiUrl =
             $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases/latest";

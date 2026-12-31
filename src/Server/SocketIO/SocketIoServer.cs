@@ -474,9 +474,7 @@ namespace Shadowbus.Server.SocketIO
                 string problem = AlterSync.Difference(AlterSync.Manifest, (message as JObject)?["sbAlter"]?.ToString());
                 if (problem != null)
                 {
-                    AlterSync.Notify("拒絕連線，" + problem);
-                    connection.Close("alter_mismatch");
-                    return;
+                    AlterSync.Notify("提醒（不阻擋連線）：" + problem);
                 }
             }
             string sequenceFields = SocketIoPayloadCodec.DescribeSequenceFields(message, sequence);

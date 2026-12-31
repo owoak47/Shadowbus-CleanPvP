@@ -1,4 +1,4 @@
-﻿using BepInEx;
+using BepInEx;
 using BepInEx.Preloader.Core.Patching;
 using System;
 using System.Collections.Generic;
@@ -8,7 +8,7 @@ using System.Threading;
 
 namespace Shadowbus.AssetSync
 {
-    [PatcherPluginInfo("shadowbus.local.assetsync", "Shadowbus Asset Sync", "1.0.0")]
+    [PatcherPluginInfo("shadowbus.local.assetsync", "Shadowbus Asset Sync", "1.1.0")]
     public sealed class Startup : BasePatcher
     {
         // BepInEx 在載入遊戲組件前執行 Initialize，不需要修改任何遊戲組件。
@@ -16,7 +16,7 @@ namespace Shadowbus.AssetSync
         {
             try
             {
-                if (!Config.Bind("General","Enabled",true,"啟動時從本機同步相容的 ShadowAlter 資料。").Value) return;
+                if (!Config.Bind("General","Enabled",true,"啟動時僅同步符合 ShadowAlter 基準的卡檔和技能說明。").Value) return;
                 string game = Paths.GameRootPath;
                 string target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                     @"AppData\LocalLow\Cygames\Shadowverse");
@@ -54,18 +54,24 @@ namespace Shadowbus.AssetSync
             }
             foreach (string name in new[]{"shadowalter_path.txt","asset_source.txt"})
             {
-                string path = Path.Combine(game,"Mods",name);
+                string path = Path.Combine(game, "Mods", name);
                 if (File.Exists(path)) yield return File.ReadAllText(path);
             }
+            yield return Path.Combine(game,"LocalLow_Assets");
+            if (string.Equals(Path.GetFileName(game),"Game",StringComparison.OrdinalIgnoreCase))
+                yield return Path.Combine(game,"..","LocalLow_Assets");
             foreach (var drive in DriveInfo.GetDrives())
             {
                 if (drive.DriveType != DriveType.Fixed) continue;
-                yield return Path.Combine(drive.Name,@"sv_mod\ShadowAlter");
-                yield return Path.Combine(drive.Name,"ShadowAlter");
+                yield return Path.Combine(drive.Name, @"sv_mod\ShadowAlter");
+                yield return Path.Combine(drive.Name, "ShadowAlter");
+                yield return Path.Combine(drive.Name, "ShadowAlter-en");
             }
-            string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            yield return Path.Combine(home,"Desktop","ShadowAlter");
-            yield return Path.Combine(home,"Downloads","ShadowAlter");
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (var folder in new[]{"Desktop","Downloads"})
+                foreach (var dir in new[]{"ShadowAlter","ShadowAlter-en"})
+                    yield return Path.Combine(home, folder, dir);
         }
     }
 }
+

@@ -157,8 +157,9 @@ namespace Shadowbus.Server
 
             try
             {
-                LastError = AlterSync.Check();
-                if (LastError != null) return false;
+                string syncWarn = AlterSync.Check();
+                if (syncWarn != null)
+                    Plugin.Logger.LogWarning($"[AlterSync] Host check warning (allowed): {syncWarn}");
                 ServerConfig effectiveConfig = _config;
                 if (string.IsNullOrWhiteSpace(_config.AdvertisedAddress) &&
                     string.IsNullOrWhiteSpace(_config.TunnelSshTarget))
@@ -292,8 +293,9 @@ namespace Shadowbus.Server
                 return false;
             }
 
-            LastError = AlterSync.Check(endpoint.Alter ?? "");
-            if (LastError != null) return false;
+            string joinSyncWarn = AlterSync.Check(endpoint.Alter ?? "");
+            if (joinSyncWarn != null)
+                Plugin.Logger.LogWarning($"[AlterSync] Guest join check warning (allowed): {joinSyncWarn}");
             SocketIoUrl = BuildSocketIoUrl(endpoint.ServerIp, endpoint.Port);
             var players = new System.Collections.Generic.List<PlayerInfo>();
             if (endpoint.HostProfile != null)

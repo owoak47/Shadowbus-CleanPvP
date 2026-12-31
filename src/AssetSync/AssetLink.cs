@@ -151,13 +151,13 @@ namespace Shadowbus.AssetSync
         }
         internal byte[] Index(int size)
         {
-            Send("INDEX");
+            Send("INDEX9");
             Expect(size);
             var data=new byte[size];
             Read(data,size);
             return data;
         }
-        internal void Request(IEnumerable<int> ids) => Send("GET "+string.Join(" ",ids));
+        internal void Request(IEnumerable<int> ids) => Send("GET9 "+string.Join(" ",ids));
         internal void Download(Stream output,int remaining,byte[] buffer)
         {
             Expect(remaining);

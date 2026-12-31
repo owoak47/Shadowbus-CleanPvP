@@ -15,7 +15,6 @@ namespace Shadowbus.AssetSync
         static readonly string User=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "ShadowbusCleanPvP","PrivateSync");
         static readonly string Pair=Path.Combine(User,"friend.dpapi");
-        static readonly string Index=Path.Combine(User,"index.tsv");
         static readonly string Target=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             @"AppData\LocalLow\Cygames\Shadowverse");
         static readonly string Journal=Path.Combine(User,"status.log");
@@ -54,13 +53,9 @@ namespace Shadowbus.AssetSync
             {
                 if (IsBlocked()) { Notify("請先關閉 ShadowAlter 或另一個遊戲程序。"); return; }
                 AssetLink.Parse(ReadPair(),false);
-                RemoteCatalog.CheckPath(Index);
-                if (File.Exists(Index))
-                {
-                    var catalog=new RemoteCatalog(Target,User,File.ReadAllBytes(Index));
-                    int applied=catalog.Apply();
-                    if (applied>0) Notify("已套用 "+applied+" 個私人同步檔案。");
-                }
+                var catalog=new RemoteCatalog(Target,User,RemoteCatalog.ExpectedIndex());
+                int applied=catalog.Apply();
+                if (applied>0) Notify("已套用 "+applied+" 個對戰資料檔。");
             }
             catch (Exception ex) { Notify("套用私人資料未完成，保留原檔。"+ex.GetType().Name); }
         }
@@ -83,14 +78,19 @@ namespace Shadowbus.AssetSync
                 if (IsBlocked()) { Notify("請先關閉 ShadowAlter 或另一個遊戲程序。"); return; }
                 bool first=code!=null;
                 var fields=AssetLink.Parse(first?code:ReadPair(),first);
-                string token=first?AssetLink.Token():fields[3];
-                RemoteCatalog.CheckPath(Index);
-                byte[] bytes=File.Exists(Index)?File.ReadAllBytes(Index):null;
-                if (first || bytes==null || AssetLink.Hash(bytes)!=RemoteCatalog.IndexDigest)
+                // 配對過的朋友先在本機比對。檔案符合時不需要連上 VPN，也不下載網路清單。
+                var catalog=new RemoteCatalog(Target,User,RemoteCatalog.ExpectedIndex());
+                var need=catalog.Plan(t=>{ if (stopping) throw new OperationCanceledException(); message=t; },out int staged);
+                int bytes=0;
+                foreach (var item in need) bytes+=item.Size;
+                if (stopping) return;
+                if (first || need.Count!=0)
                 {
-                    using(var link=AssetLink.Connect(fields))
+                    string token=first?AssetLink.Token():fields[3];
+                    using (var link=AssetLink.Connect(fields))
                     {
                         connection=link;
+                        if (stopping) return;
                         link.Login(token,first?fields[3]:null);
                         if (first)
                         {
@@ -98,32 +98,20 @@ namespace Shadowbus.AssetSync
                             RemoteCatalog.Store(Pair,PairStore.ConvertBytes(Encoding.ASCII.GetBytes(string.Join(":",fields)),true));
                             paired=true;
                         }
-                        bytes=link.Index(RemoteCatalog.IndexLength);
-                        if (AssetLink.Hash(bytes)!=RemoteCatalog.IndexDigest) throw new InvalidDataException();
-                        RemoteCatalog.Store(Index,bytes);
-                    }
-                }
-                if (stopping) return;
-                message="比對本機素材…";
-                var catalog=new RemoteCatalog(Target,User,bytes);
-                var need=catalog.Plan(t=>{ if (stopping) throw new OperationCanceledException(); message=t; },out int staged);
-                if (need.Count>0)
-                {
-                    using (var link=AssetLink.Connect(fields))
-                    {
-                        connection=link;
-                        link.Login(token,null);
-                        catalog.Fetch(link,need,t=>{ if (stopping) throw new OperationCanceledException(); message=t; });
+                        var index=link.Index(RemoteCatalog.IndexLength);
+                        if (AssetLink.Hash(index)!=RemoteCatalog.IndexDigest) throw new InvalidDataException();
+                        if (need.Count>0)
+                            catalog.Fetch(link,need,t=>{ if (stopping) throw new OperationCanceledException(); message=t; });
                     }
                 }
                 if (staged+need.Count>0)
-                    Notify("已備妥 "+(staged+need.Count)+" 個檔案，請重開遊戲。大量素材套用時需等待。");
-                else Notify("本機已符合私人素材清單，無須下載。");
+                    Notify("下載 "+need.Count+" 檔（"+bytes.ToString("N0")+" 位元組），已有 "+(staged+need.Count)+" 檔備妥。請重開遊戲。");
+                else Notify("卡檔及技能說明符合 Alter 基準，本次下載 0 檔。");
             }
             catch (FormatException) { Notify("配對碼格式不正確，請完整複製 SV7 開頭的一行。"); }
             catch (AuthenticationException) { Notify("無法核對房主憑證。請向房主重新取得配對碼。"); }
-            catch (UnauthorizedAccessException) { Notify("授權失敗，請確認配對碼有效且具有寫入權限。"); }
-            catch (InvalidDataException) { Notify("檔案驗證失敗，已停止本次同步。"); }
+            catch (UnauthorizedAccessException) { Notify("授權失敗，請確認寫入權限，或請房主按 Enter 換新碼。"); }
+            catch (InvalidDataException) { Notify("清單或檔案不符，請確認房主使用 .9 兩檔分享工具。"); }
             catch (InvalidOperationException e) when (e.Message=="空間不足") { Notify("可用磁碟空間不足，請清出空間再試。"); }
             catch (InvalidOperationException e) when (e.Message=="Radmin") { Notify("請先連上 Radmin VPN。"); }
             catch (CryptographicException) { Notify("無法讀取此 Windows 帳號的授權，請重新配對。"); }
@@ -148,7 +136,7 @@ namespace Shadowbus.AssetSync
             if (!panel)
             {
                 if (!busy && Time.unscaledTime>until) return;
-                string hint=busy||paired||announce?message:"F7  私人素材同步";
+                string hint=busy||paired||announce?message:"F7  私人對戰資料同步";
                 if(GUI.Button(new Rect(16,126,Math.Min(540,Screen.width-32),38),hint)) panel=true;
                 return;
             }
@@ -156,7 +144,7 @@ namespace Shadowbus.AssetSync
             var rect=new Rect((Screen.width-width)/2,(Screen.height-292)/2,width,292);
             GUI.Box(rect,"");
             GUILayout.BeginArea(new Rect(rect.x+15,rect.y+12,width-30,267),GUI.skin.window);
-            GUILayout.Label("私人素材同步    /    Radmin VPN    ·    F7 關閉");
+            GUILayout.Label("私人對戰資料同步    /    Radmin VPN    ·    F7 關閉");
             GUILayout.Space(6);
             GUILayout.Label(message, GUILayout.Height(46));
             bool previousEnabled=GUI.enabled;
@@ -182,7 +170,7 @@ namespace Shadowbus.AssetSync
             GUILayout.EndHorizontal();
             GUI.enabled=previousEnabled;
             GUILayout.Space(4);
-            GUILayout.Label("僅接受信任的房主。首次完整下載約 14.3 GB，下載後重開套用。");
+            GUILayout.Label("只向信任的房主取得卡檔和技能說明，最多 18.13 MB，重開套用。");
             if(GUILayout.Button("關閉面板",GUILayout.Height(30))) panel=false;
             GUILayout.EndArea();
         }

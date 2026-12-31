@@ -1,4 +1,4 @@
-"""Shadowbus 私人素材分享服務。只傳送已驗證且獲准分享的本機檔案。"""
+"""Shadowbus 私人對戰資料分享服務。只提供兩個已驗證且獲准分享的檔案。"""
 import datetime as dt
 import hashlib
 import hmac
@@ -24,10 +24,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 import win32crypt
 
-from shadowbus_index import ROOT, CATALOG, build_index, safe_file
+from shadowbus_index import ROOT, HOME, FILES, INDEX, PIN, build_index, safe_file
 
 
-PIN = "3b1b383d1edada3f1470d1f634bfdf7ad59fb1085c30574f6824541f0882b25b"
 PORT = 29605
 VPN = ipaddress.IPv4Network("26.0.0.0/8")
 LOCAL = ipaddress.IPv4Address("127.0.0.1")
@@ -96,7 +95,7 @@ def _identity(state, address):
 
 
 def _verify(index_bytes):
-    if hashlib.sha256(index_bytes).hexdigest() != PIN:
+    if index_bytes != INDEX or hashlib.sha256(index_bytes).hexdigest() != PIN:
         raise ValueError("素材清單版本不符，已停止分享。")
 
 
@@ -137,10 +136,11 @@ class _Handler(socketserver.BaseRequestHandler):
             line = reader.readline(512)
             if not line:
                 return
-            if line == b"INDEX\n":
+            # 舊版索引 1 原為 manifest.db。明確區分通訊指令，避免套用舊快取。
+            if line == b"INDEX9\n":
                 _frame(conn, srv.index)
                 continue
-            if not re.fullmatch(rb"GET(?: [0-9]{1,5}){1,64}\n", line):
+            if not re.fullmatch(rb"GET9 (?:0|1|0 1|1 0)\n", line):
                 _frame(conn, b"")
                 return
             ids = [int(n) for n in line.split()[1:]]
@@ -169,11 +169,9 @@ class _Server(socketserver.ThreadingTCPServer):
     def __init__(self, address, port, root, state, index_bytes):
         self.address = address
         self.root = root
-        self.index = index_bytes
-        self.rows = []
-        for line in index_bytes.decode("ascii").splitlines():
-            rel, size, digest = line.split("\t")
-            self.rows.append((rel, int(size), digest))
+        _verify(index_bytes)
+        self.index = INDEX
+        self.rows = FILES
         self.tls, self.pin = _identity(state, address)
         self.authfile = state / "friends.dpapi"
         self.friends = set()
@@ -315,27 +313,19 @@ if ($env:SV_SHARE_ON -eq '1') {
 
 
 def main():
-    address = _radmin()
-    state = CATALOG.parent
-    state.mkdir(parents=True, exist_ok=True)
-    if state.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-        raise ValueError("私人設定目錄不能使用連結。")
-    if not CATALOG.exists():
-        print("首次檢查本機素材，請稍候。", flush=True)
-        index = build_index(ROOT)
-        _verify(index)
-        _write(CATALOG, index)
     import sys
-    index = CATALOG.read_bytes()
+    if sys.argv[1:] not in (["--battle9"], ["--check"]):
+        raise ValueError("請使用 .9 房主啟動器，避免開啟舊版分享服務。")
+    index = build_index(ROOT)
     _verify(index)
+    address = _radmin()
     if sys.argv[1:] == ["--check"]:
-        print("Radmin 介面與 52,791 筆檔案索引已確認，未開啟網路服務。")
+        print("Radmin 介面和兩個對戰資料檔皆通過驗證。未開啟服務或修改防火牆。")
         return
-    if sys.argv[1:]:
-        raise ValueError("不接受自訂網路位址。")
+    state = HOME
     with build_server(address, PORT, ROOT, state, index) as srv:
-        _firewall(address, True)
         try:
+            _firewall(address, True)
             serve(srv)
         finally:
             _firewall(address, False)
@@ -344,7 +334,8 @@ def main():
 def serve(srv):
     worker = threading.Thread(target=srv.serve_forever, daemon=True)
     worker.start()
-    print("只分享有權提供給朋友的資料。請勿公開配對碼或分享本機授權檔。")
+    print("僅分享 cardmaster/card_master_1 與 a/master_skilldesctext.unity3d。")
+    print("請確認有權提供這兩個檔案。請勿公開配對碼或本機授權檔。")
     print("每組配對碼限用一次，15 分鐘有效。產生新碼會取消尚未使用的舊碼。")
     print(srv.invite())
     try:
@@ -369,6 +360,6 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as error:
-        print("分享服務無法繼續。請確認 Radmin 連線、29605 連接埠、本機素材與設定。")
+        print("分享服務無法繼續。請確認 Radmin 連線、29605 連接埠、兩項對戰資料及授權設定。")
         print(str(error) if isinstance(error, ValueError) else type(error).__name__)
         raise SystemExit(1)

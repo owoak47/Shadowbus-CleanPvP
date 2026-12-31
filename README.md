@@ -1,56 +1,48 @@
-# Shadowbus CleanPvP Edition（以 ShadowAlter 資源為基準的繁中雙人對戰版）
+# Shadowbus CleanPvP 繁中雙人對戰版
 
-本專案以 **ShadowAlter（最終補丁資源與 `card_master_1`）為唯一標準基準**，搭配基於開源 **[AraragiHoozuki/Shadowbus](https://github.com/AraragiHoozuki/Shadowbus)**（v2.5.1）客製化的繁體中文潔淨雙人對戰模組：
-- **所有玩家統一以 ShadowAlter 下載的 13.6 GB 素材與 `card_master_1` 為準**，徹底避免不同版本卡檔導致的對戰不同步（Desync）。
-- **單檔解壓即用**、**開遊戲自動從 GitHub 更新**、**預設 Radmin VPN 低延遲直連**、**斷線重連保護與 `F9` 秒結算**。
+本專案以 [AraragiHoozuki/Shadowbus](https://github.com/AraragiHoozuki/Shadowbus) v2.5.1 為基礎，供已安裝 Steam 版《Shadowverse》的朋友進行私人對戰。繁體中文介面、語音和美術素材沿用各自的遊戲安裝。
 
----
+## 從 Steam 更新至 v2.5.1-pvp.9
 
-## ⚠️ 版權與免責聲明 / Copyright & Disclaimer
+1. 已裝有自動更新版 CleanPvP 的玩家，從 Steam 啟動，看到更新下載完成的提示後正常離開遊戲，再從 Steam 開啟。雙方請使用相同版本。首次安裝才需要從 [GitHub Release](https://github.com/owoak47/Shadowbus-CleanPvP/releases/tag/v2.5.1-pvp.9) 取得 `Shadowbus_CleanPvP_Pack.rar`，解壓到含 `Shadowverse.exe` 的遊戲目錄。
+2. 模組先從本機尋找相符的 Alter 版本，逐檔驗證 SHA-256。有本機 ShadowAlter 時請先關閉它。沒有安裝 ShadowAlter 的朋友也能用下方的私人配對。
+3. 已配對的玩家每次從 Steam 啟動會自動比對。檔案一致就不連房主。缺少或不符時，房主必須在線並手動開啟新版工具。成功下載後正常關閉再重開才能套用，進行中的對戰不會被覆寫。
 
-1. **原作者致謝（Open-Source Attribution）**：
-   - 本專案修改自開源專案 **[AraragiHoozuki/Shadowbus](https://github.com/AraragiHoozuki/Shadowbus)**，其原始核心架構、離線與 Socket.IO 連線引擎版權皆歸原作者 **AraragiHoozuki** 及原專案貢獻者所有。
-2. **遊戲資產版權聲明（Cygames, Inc.）**：
-   - 《Shadowverse（闇影詩章）》及其所有美術、音訊、卡片文字與遊戲主程式之智慧財產權皆歸 **Cygames, Inc.** 所有。
-   - **本儲存庫及 Release 均不包含任何 Cygames 官方遊戲主程式、加密資源檔或素材檔案**，亦不提供任何繞過平台驗證之工具。使用者必須自行透過合法管道擁有原版遊戲。
-3. **非營利與使用風險**：
-   - 本專案僅供個人學習、技術研究與朋友間非營利離線／私人對戰使用，與 Cygames, Inc. 及任何官方團隊無關。請勿將本工具用於商業用途或干擾任何第三方伺服器運作。
+Steam 本身不會安裝 CleanPvP。新版延用已安裝模組的更新機制。舊版獨立預載器在主模組前執行，第一次升級仍可能檢查舊清單。對於已辨識的本專案 1.0.0 預載器，主模組會將它備份為 `.bak`，下次啟動由內建兩檔同步接手。其他來源的預載器維持原狀。若先前已手動安裝 1.1.0，則由它先處理本機同步。
 
----
+## 同步範圍
 
-## 🎮 新手 3 步快速安裝（以 ShadowAlter 為主，只需做一次）
+| 檔案 | 功能 | 缺少或不符時的資料量 |
+| --- | --- | ---: |
+| `cardmaster/card_master_1` | 卡片與對戰技能資料 | 15,585,648 位元組 |
+| `a/master_skilldesctext.unity3d` | 技能說明文字 | 2,546,804 位元組 |
 
-> **架構說明**：因為 `ShadowAlter.exe` 啟動時會清理自身目錄內的額外模組檔，所以我們採 **「ShadowAlter 負責提供統一資源與最新卡檔 ＋ Steam `Shadowverse\` 掛載繁中雙人模組」** 的共存方式，兩邊互不干擾、一鍵切換！
+兩檔合計 18,132,452 位元組。上述數字只計檔案內容。配對或下載前另有 203 位元組的清單和通訊開銷。檔案內容相同便略過。中斷後保留已完成的整份檔案，未完成的檔案下次從頭傳輸。這兩檔無法還原遊戲本體、完整素材庫、存檔或帳號。
 
-1. **準備 ShadowAlter 與 Radmin VPN**
-   - 安裝並開啟 **Radmin VPN** → 加入房主私訊提供的網路名稱與密碼（綠燈在線）。
-   - 準備好 **ShadowAlter** 啟動器（並確保 Steam 端已有《Shadowverse》主程式；若商店隱藏，按 `Win + R` 輸入 `steam://install/453480`）。
-2. **下載並解壓單一模組包**
-   - 前往 **[Releases 最新版本](https://github.com/owoak47/Shadowbus-CleanPvP/releases/latest)**，**只要下載 `Shadowbus_CleanPvP_Pack.rar`**（約 5.6 MB），全部解壓覆蓋進 `Shadowverse\` 根目錄。
-3. **雙擊 `Start_CleanPvP.cmd` 照選單按數字**
-   - **首次先按 `[3]`**：開啟 **ShadowAlter** 完整下載 13.6 GB 官方素材與最新 `card_master_1`（進到標題畫面後即可關閉）。
-   - **接著按 `[2]`（新手首次設定）**：一鍵把 ShadowAlter 載好的統一素材與 `card_master_1` 同步進繁中版 ＋ 自動放行僅限 Radmin（`26.0.0.0/8`）的開房防火牆 ＋ 自動從 GitHub 更新並啟動遊戲！
-   - **以後平常玩**：
-     - 直接按 **`Enter` 或 `[1]`**：自動檢查 GitHub 更新 ＋ 開啟 **繁中雙人對戰版**。
-     - 按 **`[3]`**：隨時單開 **ShadowAlter**。
-     - 按 **`[4]`**：僅重新設定 Radmin 開房防火牆（`TCP 29600`）。
+本機也可以使用備份目錄。把 `LocalLow_Assets` 放在遊戲目錄內，或與解壓後的 `Game` 資料夾並列。也可在 `BepInEx\config\Shadowbus.AssetSync.sources.txt` 每行指定一個完整本機來源資料夾，設定後內建版只採用列出的來源。`Start_CleanPvP.cmd` 是選用的無選單啟動器，從備份目錄執行時仍須已安裝遊戲及模組。`--dry-run` 只預覽，`--sync-only` 僅進行本機兩檔同步。舊版同步腳本已改為呼叫同目錄的新版啟動器。
 
----
+## 朋友首次配對
 
-## ⚔️ 平時雙人開打流程（雙方皆可當房主）
+1. 雙方連上同一個 Radmin VPN 網路。私下向信任的房主取得整行 `SV7:` 配對碼，前綴沿用舊版。
+2. 在遊戲標題畫面按 **F7 → 貼上配對碼 → 配對並同步**。配對碼限一次，15 分鐘到期。請勿公開配對碼。失效時由房主按 Enter 換新碼。
+3. 首次配對後，Windows 會保護本機授權。按 **F7 → 重新檢查** 可重試，**解除配對** 只會移除本機授權。若房主變更位址、憑證或撤銷授權，請重新配對。舊版的配對記錄在房主與玩家授權均保留時可沿用。
 
-- **開房方**：確認 Radmin VPN 綠燈在線 → 進遊戲點 **對戰 → 私人對戰 → 建立對戰室** → 複製整串 **`SV-...`** 房號傳給對手。
-- **加入方**：複製 **`SV-...`** 房號 → 進遊戲點 **對戰 → 私人對戰 → 進入對戰室** → 點右下角 **「貼上」** → **「決定」** 開打！
+## 房主手動開啟
 
----
+- 房主另下載並完整解壓 `Shadowbus-Radmin-Host-v2.5.1-pvp.9.zip`，保留啟動檔旁的 `tools` 資料夾。不要混用之前的完整分享版或 HTTP 工具。
+- 房主使用 `C:\ProgramData\anaconda3` 的 Anaconda 環境，需 Python 3.11 以上、cryptography 和 pywin32。用 `開啟Radmin資源同步伺服器.cmd --check` 可驗證兩檔及介面，不會開啟服務。雙擊同檔並允許提升權限才會開始分享。
+- 分享服務使用 Radmin 介面 TCP 29605。啟動期間會建立專用防火牆規則。Enter 換配對碼，R 撤銷所有授權且斷線，**Q 再按 Enter** 正常結束並移除專用規則。只分享有權轉交的兩個檔案。舊版請求及清單外編號一律拒絕。
+- 分享與私人對戰是獨立功能。完成同步即可關閉分享。對戰房號 `SV-` 與配對碼不同，請分開傳送。
 
-## ✨ 內建功能與防卡死保護
+## 對戰與不同步記錄
 
-- **以 ShadowAlter 為統一基準防不同步**：自動同步 `card_master_1` 並自動停用原版示範改卡 `.json`，確保雙方牌局運算一致。
-- **開遊戲自動從 GitHub 更新**：`Shadowbus.dll` 內建 `AutoUpdater`，每次開遊戲會自動檢查最新 Release 並於下次重開無痛套用。
-- **預設自動走 Radmin VPN 直連**：開房自動偵測 `26.x.x.x` 網卡，免改設定檔；未開 Radmin 時自動退回內建免防火牆 SSH 隧道。
-- **斷線重連保護 ＋ `F9` 立刻判勝**：對戰中對手斷線保留座位 **15 秒** 供重連；若已分勝負或對方強退，點右上角 **`對手斷線 — 立刻結束判勝 (F9)`**（或按 `F9`）即可立刻結算回房間。
-- **防卡死保護**：
-  - 「連線錯誤」視窗右上角提供單一原生 **`X`** 直接返回主頁面。
-  - 連續讀取超過 **8 秒** 右上角出現 **「返回大廳 (F8)」** 按鈕，或隨時按鍵盤 **`F8`** 安全跳回大廳。
-- **潔淨卡池**：卡片持有上限回歸正常的 **3 張**、隱藏測試／劇情／Token 卡、戰績歸零且段位設為合法初階（Beginner 0）。
+房主在 **對戰 → 私人對戰 → 建立對戰室** 複製房號，朋友在 **進入對戰室** 貼上房號。雙方環境、卡片、技能或版本不符時會顯示提醒，仍允許對戰。若要避免資料差異，請先同步並重開雙方遊戲。首次能將雙方操作與回應唯一配對、且偵測到公開狀態差異時，房主端會保留該場第一份報告。缺少回應時無法保證定位到根因。
+
+- 對戰報告位於 `BepInEx\ShadowbusSync\*.json`。
+- 本機同步結果位於 `BepInEx\ShadowbusAssetSync\last.log`。
+- 私人同步狀態位於 `%LOCALAPPDATA%\ShadowbusCleanPvP\PrivateSync\status.log`。
+- 原檔備份位於 `%USERPROFILE%\AppData\LocalLow\Cygames\Shadowverse\ShadowbusAssetBackup`。選用的 CMD 啟動器另存至相同根目錄下的 `_backup_before_sync`。
+
+## 專案與權利說明
+
+`src` 是相對於原專案的自訂程式檔，並非遊戲本體或完整開發相依套件。感謝原作者 AraragiHoozuki 與貢獻者。遊戲相關權利屬於 Cygames, Inc. 等權利人。本版 GitHub 發行包僅包含模組、必要執行元件、工具和說明，請自行準備合法取得的遊戲與素材。本專案供個人學習及非營利私人對戰，與官方無關。

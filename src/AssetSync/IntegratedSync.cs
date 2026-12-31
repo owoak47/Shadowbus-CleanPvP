@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -29,12 +29,13 @@ namespace Shadowbus.AssetSync
 
         internal static string Run(string game, string root, string target)
         {
-            if (AppDomain.CurrentDomain.GetAssemblies().Any(a =>
-                string.Equals(a.GetName().Name, "Shadowbus.AssetSync", StringComparison.OrdinalIgnoreCase)))
-                return "已載入獨立預載器，略過重複同步。";
+            var preload = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a =>
+                string.Equals(a.GetName().Name, "Shadowbus.AssetSync", StringComparison.OrdinalIgnoreCase));
+            if (preload!=null && preload.GetName().Version>=new Version(1,1,0,0))
+                return "已載入兩檔獨立預載器，略過重複同步。";
 
             var settings = new ConfigFile(Path.Combine(root, "config", "shadowbus.local.assetsync.cfg"), false);
-            if (!settings.Bind("General","Enabled",true,"啟動時從本機同步相容的 ShadowAlter 資料。").Value)
+            if (!settings.Bind("General","Enabled",true,"啟動時僅同步符合 ShadowAlter 基準的卡檔和技能說明。").Value)
                 return "已依設定停用。";
 
             using (var mutex = new Mutex(false, @"Local\Shadowbus.AssetSync.1"))
@@ -48,10 +49,30 @@ namespace Shadowbus.AssetSync
                     if (Process.GetProcessesByName("Shadowverse").Length > 1 ||
                         Process.GetProcessesByName("ShadowAlter").Length > 0)
                         return "偵測到其他 Shadowverse 或 ShadowAlter 程序，本次略過同步。";
-                    return new LocalSync(target, Path.Combine(root, "ShadowbusAssetSync"), Sources(game)).Run(true);
+                    string message = preload==null ? "" : RetireLegacy(root);
+                    return message+new LocalSync(target, Path.Combine(root, "ShadowbusAssetSync"), Sources(game)).Run(true);
                 }
                 finally { mutex.ReleaseMutex(); }
             }
+        }
+
+        // 舊版預載器在主模組之前執行。只備份本專案發行的已知版本，從下次啟動起由內建同步接手。
+        internal static string RetireLegacy(string root)
+        {
+            const string sha="c534e9db2885ed4ba458ef96a5144406b84d347cd000379e3e8bc68c253e0107";
+            string legacy=Path.Combine(root,"patchers","Shadowbus.AssetSync.dll");
+            try
+            {
+                if (Known.Matches(legacy,26112,sha))
+                {
+                    string saved=legacy+".1.0.0."+Guid.NewGuid().ToString("N")+".bak";
+                    File.Move(legacy,saved);
+                    return "已將 1.0.0 預載器保留為 .bak，下次啟動起僅同步兩個檔案。";
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return "保留無法識別或鎖定的預載器，請手動確認其同步範圍。";
         }
 
         private static IEnumerable<string> Sources(string game)
@@ -67,6 +88,9 @@ namespace Shadowbus.AssetSync
                 string path = Path.Combine(game, "Mods", name);
                 if (File.Exists(path)) yield return File.ReadAllText(path);
             }
+            yield return Path.Combine(game,"LocalLow_Assets");
+            if (string.Equals(Path.GetFileName(game),"Game",StringComparison.OrdinalIgnoreCase))
+                yield return Path.Combine(game,"..","LocalLow_Assets");
             foreach (var drive in DriveInfo.GetDrives())
             {
                 if (drive.DriveType != DriveType.Fixed) continue;
