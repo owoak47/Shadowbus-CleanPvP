@@ -1,6 +1,7 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -10,14 +11,14 @@ namespace Shadowbus
 {
     /// <summary>
     /// Lightweight background auto-updater that checks GitHub Releases for owoak47/Shadowbus-CleanPvP.
-    /// Downloads a newer Shadowbus.dll to Shadowbus.dll.new (verifying PE 'MZ' header) and schedules
+    /// Downloads a newer Shadowbus.dll to Shadowbus.dll.new (verifying PE header and GitHub SHA-256) and schedules
     /// a clean swap on game exit so players only ever need to install once.
     /// </summary>
     internal sealed class AutoUpdater : MonoBehaviour
     {
         public const string RepoOwner = "owoak47";
         public const string RepoName = "Shadowbus-CleanPvP";
-        public const string CurrentVersion = "v2.5.1-pvp.5";
+        public const string CurrentVersion = "v2.5.1-pvp.6";
 
         private static readonly string LatestApiUrl =
             $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases/latest";
@@ -28,7 +29,7 @@ namespace Shadowbus
 
         private GUIStyle _bannerStyle;
         private Texture2D _bannerBg;
-        private float _bannerShowUntil;
+        private long _bannerUntilTicks;
 
         private void Start()
         {
@@ -51,30 +52,26 @@ namespace Shadowbus
                 if (string.IsNullOrEmpty(json))
                     return;
 
-                Match tagMatch = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
-                if (!tagMatch.Success)
-                    return;
-
-                string latestTag = tagMatch.Groups[1].Value.Trim();
-                if (latestTag.StartsWith("v2.5.1-pvp.", StringComparison.OrdinalIgnoreCase) &&
-                    int.TryParse(latestTag.Substring("v2.5.1-pvp.".Length), out int revision) && revision <= 5)
+                var release = Newtonsoft.Json.Linq.JObject.Parse(json);
+                string latestTag = (string)release["tag_name"];
+                if (!IsNewer(latestTag))
                 {
                     Plugin.Logger.LogInfo($"[AutoUpdater] Already up to date ({CurrentVersion}).");
                     return;
                 }
 
-                // Find browser_download_url ending with Shadowbus.dll
-                Match assetMatch = Regex.Match(
-                    json,
-                    "\"browser_download_url\"\\s*:\\s*\"([^\"]+Shadowbus\\.dll)\"",
-                    RegexOptions.IgnoreCase);
-                if (!assetMatch.Success)
+                string expectedUrl = $"https://github.com/{RepoOwner}/{RepoName}/releases/download/{latestTag}/Shadowbus.dll";
+                var assets = release["assets"] as Newtonsoft.Json.Linq.JArray;
+                var asset = assets?.FirstOrDefault(a => (string)a["name"] == "Shadowbus.dll" &&
+                    (string)a["browser_download_url"] == expectedUrl);
+                string digest = (string)asset?["digest"];
+                if (digest == null || !Regex.IsMatch(digest, @"\Asha256:[0-9a-f]{64}\z"))
                 {
-                    Plugin.Logger.LogWarning($"[AutoUpdater] Release {latestTag} found, but no Shadowbus.dll asset.");
+                    Plugin.Logger.LogWarning("[AutoUpdater] 找不到帶有 SHA-256 的正式 Shadowbus.dll，保留現有版本。");
                     return;
                 }
+                string downloadUrl = expectedUrl;
 
-                string downloadUrl = assetMatch.Groups[1].Value;
                 string currentDllPath = typeof(Plugin).Assembly.Location;
                 if (string.IsNullOrEmpty(currentDllPath) || !File.Exists(currentDllPath))
                     return;
@@ -83,7 +80,7 @@ namespace Shadowbus
                 Plugin.Logger.LogInfo($"[AutoUpdater] Downloading update {latestTag} from {downloadUrl}...");
 
                 byte[] data = HttpGetBytes(downloadUrl, 20000);
-                if (data == null || data.Length < 100000 || data[0] != (byte)'M' || data[1] != (byte)'Z')
+                if (!Verified(data, digest))
                 {
                     Plugin.Logger.LogWarning("[AutoUpdater] Downloaded file failed validation; skipping update.");
                     return;
@@ -91,9 +88,9 @@ namespace Shadowbus
 
                 File.WriteAllBytes(stagedPath, data);
                 _stagedDllPath = stagedPath;
+                if (!ScheduleSwapOnExit(currentDllPath, stagedPath)) return;
+                Interlocked.Exchange(ref _bannerUntilTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
                 _pendingNewVersion = latestTag;
-                _bannerShowUntil = Time.unscaledTime + 15f;
-                ScheduleSwapOnExit(currentDllPath, stagedPath);
                 Plugin.Logger.LogInfo($"[AutoUpdater] Update {latestTag} staged ({data.Length} bytes). Will apply on exit.");
             }
             catch (Exception ex)
@@ -102,10 +99,26 @@ namespace Shadowbus
             }
         }
 
-        private void ScheduleSwapOnExit(string targetDll, string stagedDll)
+        internal static bool IsNewer(string candidate)
+        {
+            if (string.IsNullOrEmpty(candidate) ||
+                !Regex.IsMatch(candidate, @"\Av[0-9]+\.[0-9]+\.[0-9]+-pvp\.[0-9]+\z")) return false;
+            return Version.TryParse(candidate.Substring(1).Replace("-pvp.", "."), out var next) &&
+                next.CompareTo(new Version(CurrentVersion.Substring(1).Replace("-pvp.", "."))) > 0;
+        }
+
+        internal static bool Verified(byte[] bytes, string expected)
+        {
+            if (bytes == null || bytes.Length < 100000 || bytes[0] != 'M' || bytes[1] != 'Z') return false;
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+                return expected == "sha256:" + BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+        }
+
+
+        private bool ScheduleSwapOnExit(string targetDll, string stagedDll)
         {
             if (_swapScheduled)
-                return;
+                return true;
             _swapScheduled = true;
 
             try
@@ -122,11 +135,12 @@ namespace Shadowbus
                     CreateNoWindow = true,
                     WindowStyle = ProcessWindowStyle.Hidden
                 };
-                Process.Start(psi);
+                using (var watcher = Process.Start(psi)) return watcher != null;
             }
             catch (Exception ex)
             {
                 Plugin.Logger.LogWarning($"[AutoUpdater] Could not schedule DLL swap: {ex.Message}");
+                return false;
             }
         }
 
@@ -167,7 +181,7 @@ namespace Shadowbus
 
         private void OnGUI()
         {
-            if (string.IsNullOrEmpty(_pendingNewVersion) || Time.unscaledTime > _bannerShowUntil)
+            if (string.IsNullOrEmpty(_pendingNewVersion) || DateTime.UtcNow.Ticks > Interlocked.Read(ref _bannerUntilTicks))
                 return;
 
             if (_bannerStyle == null)

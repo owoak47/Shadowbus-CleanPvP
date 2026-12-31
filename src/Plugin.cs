@@ -1,4 +1,4 @@
-using BepInEx;
+﻿using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using BepInEx.Unity.Mono;
@@ -59,6 +59,7 @@ public class Plugin : BaseUnityPlugin
         Instance = this;
         // Plugin startup logic
         Logger = base.Logger;
+        AssetSync.IntegratedSync.Start();
         Logger.LogInfo($"Plugin Shadowbus is loaded!");
         gameObject.AddComponent<LoadingEscapeWatchdog>();
         gameObject.AddComponent<AutoUpdater>();

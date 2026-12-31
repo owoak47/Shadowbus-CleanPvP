@@ -16,6 +16,25 @@
 
 ---
 
+## 已安裝 CleanPvP 的玩家
+
+`v2.5.1-pvp.6` 已把 Shadowbus Asset Sync 內建在 `Shadowbus.dll`。雙方都使用同一版即可。
+
+1. 有自動更新功能的舊版玩家直接從 Steam 開啟遊戲。等左上角出現下載完成提示後，正常關閉遊戲。
+2. 等 Steam 顯示遊戲已停止，再從 Steam 開啟。新版會在遊戲啟動時檢查本機資料。無須下載另一個 DLL、壓縮包或執行 CMD。若發布當下已在遊戲內，下一次啟動才會檢查新版。
+3. 在 `BepInEx/LogOutput.log` 搜尋 `[AssetSync]` 或 `Shadowbus Asset Sync`。同步結果在 `BepInEx/ShadowbusAssetSync/last.log`。已安裝獨立預載器 1.0.0 的玩家由原預載器執行，不會重複掃描。
+
+### 本機素材來源
+
+同步器只讀取本機已取得的相容資料。既有卡檔與素材完整時可直接使用。GitHub 不提供遊戲本體、卡片資料或素材。
+
+- 內建版會讀取 `Mods/shadowalter_path.txt`、`Mods/asset_source.txt` 的本機路徑，也會搜尋固定磁碟根目錄的 `ShadowAlter`、`sv_mod/ShadowAlter`、`ShadowAlter-en` 與桌面及下載目錄的常見安裝位置。
+- 若來源裝在其他位置，可在 `BepInEx/config/Shadowbus.AssetSync.sources.txt` 每行填一個本機資料夾完整路徑。這個檔案存在時只使用列出的來源。建議填含 `ShadowAlter-en` 和 `tmp` 的上層目錄，或含 `manifest.db` 和 `cardmaster` 的相容備份資料夾。
+- 開啟 Steam 版前請先關閉 ShadowAlter。卡檔採用已核對的 `base`、`server-cardmaster` 或相容備份，排除暫時的 `active`。不相容或缺少來源時保留原檔。首次補齊大量素材可能較久，請等遊戲載入。
+- 同大小的現有素材在初次背景檢查後，若發現異常會於下一次啟動修復。舊檔備份位於遊戲的 LocalLow 資料目錄下的 `ShadowbusAssetBackup`。若要停用，請將 `BepInEx/config/shadowbus.local.assetsync.cfg` 中的 `Enabled` 設為 `false`。
+
+
+
 ## ✨ 主要客製化特色
 
 - **一次下載，自動從 GitHub 更新**：`Shadowbus.dll` 內建背景檢查機制，每次開啟遊戲會自動比對最新 Release，發現新版自動下載驗證並在關閉遊戲時無痛套用。
@@ -42,19 +61,8 @@
 4. **下載並安裝本版模組**
    - 前往 **[Releases 最新版本](https://github.com/owoak47/Shadowbus-CleanPvP/releases/latest)** 下載：
      - `Shadowbus.dll` → 放入 `Shadowverse\BepInEx\plugins\Shadowbus.dll`（需已安裝 BepInEx 6 Unity.Mono x86 與 `Newtonsoft.Json.dll`）
-     - `Sync_And_Launch_CleanPvP.cmd` → 放入 `Shadowverse\` 根目錄（一鍵同步素材 ＋ GitHub 自動更新 ＋ 啟動繁中雙人版）
-     - `Launch_ShadowAlter.cmd` → 放入 `Shadowverse\` 根目錄（選用：想單開連進 ShadowAlter 時雙擊即可，自動修正 TEMP 權限不閃退）
-     - `Setup_Radmin_Host.cmd` → 放入 `Shadowverse\` 根目錄
-5. **放行 Radmin 專用防火牆（想當房主開房必做，只做一次）**
-   - 雙擊 **`Setup_Radmin_Host.cmd`**，跳出系統管理員確認按 **「是」**。
-   - *此規則僅允許 Radmin 虛擬內網 `26.0.0.0/8` 連入 `TCP 29600`，不會對公網開放。*
-6. **一鍵同步素材 ＋ 自動更新 ＋ 啟動遊戲**
-   - 雙擊 **`Sync_And_Launch_CleanPvP.cmd`**：
-     - 若偵測到 `LocalLow` 缺少素材或 `card_master_1`，會提示輸入本機素材／ShadowAlter 資料夾路徑並自動增量同步（已存在則秒跳過）。
-     - 自動檢查 GitHub 最新 Release 並更新 `Shadowbus.dll`。
-     - 自動透過 Steam 啟動繁中雙人版《Shadowverse》。
-
-*(選用：若房主私下提供自架 Radmin 內網鏡像網址或 `.zip` 連結，也可使用 `Sync_Assets.cmd` 貼上私訊網址進行增量同步。)*
+5. **從 Steam 啟動**
+   - 啟動時會自動檢查本機素材和外掛更新。要開房時，請確認雙方使用相同版本、已連上同一個 Radmin VPN 網路，且房主防火牆允許對戰所需的 TCP 29600 連線。
 
 ---
 
