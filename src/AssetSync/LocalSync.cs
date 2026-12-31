@@ -58,7 +58,7 @@ namespace Shadowbus.AssetSync
         }
 
         // 不穿越連結或 junction。檔名只從固定清單、經驗證的 manifest 及本機目錄取得。
-        static bool Safe(string path)
+        internal static bool Safe(string path)
         {
             for (string p=path; p!=null; p=Path.GetDirectoryName(p))
             {

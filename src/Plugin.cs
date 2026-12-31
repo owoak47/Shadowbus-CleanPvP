@@ -59,6 +59,7 @@ public class Plugin : BaseUnityPlugin
         Instance = this;
         // Plugin startup logic
         Logger = base.Logger;
+        gameObject.AddComponent<AssetSync.PrivateSync>();
         AssetSync.IntegratedSync.Start();
         Logger.LogInfo($"Plugin Shadowbus is loaded!");
         gameObject.AddComponent<LoadingEscapeWatchdog>();
