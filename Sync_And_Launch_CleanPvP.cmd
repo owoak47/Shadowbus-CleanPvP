@@ -31,13 +31,13 @@ echo [SYNC] 1. LocalLow assets or card_master_1 missing. Looking for ShadowAlter
 set "SA_DIR="
 if exist "%CFG_SA%" set /p SA_DIR=<"%CFG_SA%"
 if "%SA_DIR%"=="" (
-    for %%D in ("E:\sv_mod\ShadowAlter" "C:\ShadowAlter" "D:\ShadowAlter" "E:\ShadowAlter" "%USERPROFILE%\Desktop\ShadowAlter" "%USERPROFILE%\Downloads\ShadowAlter") do (
+    for %%D in ("C:\ShadowAlter" "D:\ShadowAlter" "E:\ShadowAlter" "%USERPROFILE%\Desktop\ShadowAlter" "%USERPROFILE%\Downloads\ShadowAlter") do (
         if exist "%%~D\ShadowAlter-en\Client\UserData" set "SA_DIR=%%~D"
         if exist "%%~D\Client\UserData" set "SA_DIR=%%~D"
     )
 )
 if "%SA_DIR%"=="" (
-    echo Please drag or paste your ShadowAlter folder path (e.g. C:\ShadowAlter), or press Enter to skip:
+    echo Please drag or paste your ShadowAlter folder path [ex: C:\ShadowAlter], or press Enter to skip:
     set /p SA_DIR=ShadowAlter Folder: 
 )
 if "%SA_DIR%"=="" (
