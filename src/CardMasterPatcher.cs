@@ -827,6 +827,7 @@ namespace Shadowbus
             Dictionary<int, CardParameter> masterDict = (Dictionary<int, CardParameter>)AccessTools.Field(typeof(CardMaster), "m_cardParameters").GetValue(master);
             var card_master_folder = Directory.CreateDirectory(Plugin.CardMasterPath);
             var patches = card_master_folder.GetFiles("*.json");
+            if (patches.Length > 0) Server.AlterSync.Patched = true;
             List<FoilEffectRequest> foilEffectRequests = new();
             foreach (var pat in patches)
             {
@@ -977,6 +978,7 @@ namespace Shadowbus
             
             BackupCardMaster(__result);
             ApplyCardMasterPatches(__result);
+            Server.AlterSync.ValidateLoaded(__result);
         }
 
         public static Material commonCardMaterial;

@@ -469,6 +469,16 @@ namespace Shadowbus.Server.SocketIO
                 return;
             }
 
+            if (uri == "RoomEntry" || uri == "InitRoomBattle")
+            {
+                string problem = AlterSync.Difference(AlterSync.Manifest, (message as JObject)?["sbAlter"]?.ToString());
+                if (problem != null)
+                {
+                    AlterSync.Notify("拒絕連線，" + problem);
+                    connection.Close("alter_mismatch");
+                    return;
+                }
+            }
             string sequenceFields = SocketIoPayloadCodec.DescribeSequenceFields(message, sequence);
             string structure = SocketIoPayloadCodec.DescribeBattleStructure(message);
             string hiddenStructure = SocketIoPayloadCodec.DescribeHiddenConditionStructure(uri, message);
@@ -616,6 +626,7 @@ namespace Shadowbus.Server.SocketIO
                 {
                     judgeRelayMessage = judgeObject.DeepClone();
                     ((JObject)judgeRelayMessage)["turnState"] = 0;
+                    ((JObject)judgeRelayMessage).Remove("sbState");
                 }
                 Player opponent = FindOpponent(connection, room);
                 string sequenceSource = opponent == null
@@ -629,6 +640,7 @@ namespace Shadowbus.Server.SocketIO
                     judgeRelayMessage);
                 if (routed != null && !routed.IsDuplicate)
                 {
+                    battleSession?.Trace.Observe(connection.IsHost, judgeObject, routed.DeliverySequence);
                     bool sent = SendRoutedMessage(connection, routed);
                     if (sent)
                         _messageRouter.MarkDelivered(room.RoomId, routed);
@@ -1110,6 +1122,7 @@ namespace Shadowbus.Server.SocketIO
                 return;
             }
 
+            session.Trace.Flush();
             room.ChangeState(RoomState.Finished);
             SendBattleFinish(
                 session,
@@ -1249,6 +1262,8 @@ namespace Shadowbus.Server.SocketIO
                 SocketIoConnection peer = FindActiveConnection(
                     connection.BattleId,
                     targetPlayer.PlayerId);
+                if (originalMessage is JObject frame)
+                    _messageRouter.GetSession(room.RoomId)?.Trace.Observe(connection.IsHost, frame, routed.DeliverySequence);
                 // A connected peer may still be in the previous battle or
                 // initializing its new agent. Keep the new lobby stream queued.
                 bool sent = peer != null &&

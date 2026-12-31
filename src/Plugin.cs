@@ -62,6 +62,7 @@ public class Plugin : BaseUnityPlugin
         Logger.LogInfo($"Plugin Shadowbus is loaded!");
         gameObject.AddComponent<LoadingEscapeWatchdog>();
         gameObject.AddComponent<AutoUpdater>();
+        CleanLegacyDemoCardMods();
 
         socketIoBindAddress = Config.Bind(
             "SocketIO",
@@ -260,6 +261,7 @@ public class Plugin : BaseUnityPlugin
             Harmony.CreateAndPatchAll(typeof(Server.SocketIoEnterRoomIdentityPatch));
             Harmony.CreateAndPatchAll(typeof(Server.SocketIoCertificationViewerIdPatch));
             Harmony.CreateAndPatchAll(typeof(Server.SocketIoBattleDeckPatch));
+            Harmony.CreateAndPatchAll(typeof(Server.AlterSync));
             try
             {
                 // Read-only diagnostics for hidden-card resolution. This is isolated so
@@ -365,4 +367,25 @@ public class Plugin : BaseUnityPlugin
         LLMAITurnController.CancelAll("plugin_destroyed");
         Server.OnlineRuntime.Shutdown();
     }
-}
+
+    private static void CleanLegacyDemoCardMods()
+    {
+        try
+        {
+            string[] demoFiles = { "demo.json", "demo2.json", "哥布林.json", "法术棱镜.json", "能力吞噬者.json" };
+            string backupDir = System.IO.Path.Combine(CardMasterPath, "_disabled_demos");
+            foreach (string name in demoFiles)
+            {
+                string src = System.IO.Path.Combine(CardMasterPath, name);
+                if (System.IO.File.Exists(src))
+                {
+                    System.IO.Directory.CreateDirectory(backupDir);
+                    string dst = System.IO.Path.Combine(backupDir, name);
+                    if (System.IO.File.Exists(dst)) System.IO.File.Delete(dst);
+                    System.IO.File.Move(src, dst);
+                    Logger.LogInfo($"[CleanPvP] Disabled demo CardMaster mod: {name}");
+                }
+            }
+        }
+        catch { }
+    }}

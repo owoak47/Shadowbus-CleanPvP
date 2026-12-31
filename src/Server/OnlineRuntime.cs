@@ -157,6 +157,8 @@ namespace Shadowbus.Server
 
             try
             {
+                LastError = AlterSync.Check();
+                if (LastError != null) return false;
                 ServerConfig effectiveConfig = _config;
                 if (string.IsNullOrWhiteSpace(_config.AdvertisedAddress) &&
                     string.IsNullOrWhiteSpace(_config.TunnelSshTarget))
@@ -290,6 +292,8 @@ namespace Shadowbus.Server
                 return false;
             }
 
+            LastError = AlterSync.Check(endpoint.Alter ?? "");
+            if (LastError != null) return false;
             SocketIoUrl = BuildSocketIoUrl(endpoint.ServerIp, endpoint.Port);
             var players = new System.Collections.Generic.List<PlayerInfo>();
             if (endpoint.HostProfile != null)

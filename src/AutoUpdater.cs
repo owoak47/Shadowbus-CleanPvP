@@ -17,7 +17,7 @@ namespace Shadowbus
     {
         public const string RepoOwner = "owoak47";
         public const string RepoName = "Shadowbus-CleanPvP";
-        public const string CurrentVersion = "v2.5.1-pvp.3";
+        public const string CurrentVersion = "v2.5.1-pvp.5";
 
         private static readonly string LatestApiUrl =
             $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases/latest";
@@ -56,7 +56,8 @@ namespace Shadowbus
                     return;
 
                 string latestTag = tagMatch.Groups[1].Value.Trim();
-                if (string.Equals(latestTag, CurrentVersion, StringComparison.OrdinalIgnoreCase))
+                if (latestTag.StartsWith("v2.5.1-pvp.", StringComparison.OrdinalIgnoreCase) &&
+                    int.TryParse(latestTag.Substring("v2.5.1-pvp.".Length), out int revision) && revision <= 5)
                 {
                     Plugin.Logger.LogInfo($"[AutoUpdater] Already up to date ({CurrentVersion}).");
                     return;

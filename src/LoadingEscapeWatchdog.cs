@@ -157,6 +157,7 @@ namespace Shadowbus
 
         private void OnGUI()
         {
+            Server.AlterSync.Draw();
             bool waitingReconnect = Server.OnlineRuntime.IsWaitingForOpponentReconnect;
             if (!_showButton && !waitingReconnect)
                 return;
