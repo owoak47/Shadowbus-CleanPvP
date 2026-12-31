@@ -52,6 +52,12 @@ namespace Shadowbus
                 return;
             }
 
+            if (Input.GetKeyDown(KeyCode.F9) && Server.OnlineRuntime.IsWaitingForOpponentReconnect)
+            {
+                Server.OnlineRuntime.ForceFinishPendingDisconnect();
+                return;
+            }
+
             if (Time.unscaledTime - _lastCheckTime >= 0.25f)
             {
                 _lastCheckTime = Time.unscaledTime;
@@ -151,21 +157,36 @@ namespace Shadowbus
 
         private void OnGUI()
         {
-            if (!_showButton)
+            bool waitingReconnect = Server.OnlineRuntime.IsWaitingForOpponentReconnect;
+            if (!_showButton && !waitingReconnect)
                 return;
 
             EnsureStyles();
-            const float width = 280f;
+            const float width = 300f;
             const float height = 48f;
-            Rect rect = new Rect(Screen.width - width - 20f, 20f, width, height);
+            float y = 20f;
 
-            string label = _exceptionDuringLoad
-                ? "讀取異常 — 返回大廳 (F8)"
-                : $"讀取逾時 ({(int)_loadingElapsed}s) — 返回大廳 (F8)";
-
-            if (GUI.Button(rect, label, _buttonStyle))
+            if (waitingReconnect)
             {
-                ReturnToLobby();
+                Rect rRect = new Rect(Screen.width - width - 20f, y, width, height);
+                if (GUI.Button(rRect, "對手斷線 — 立刻結束判勝 (F9)", _buttonStyle))
+                {
+                    Server.OnlineRuntime.ForceFinishPendingDisconnect();
+                }
+                y += height + 10f;
+            }
+
+            if (_showButton)
+            {
+                Rect rect = new Rect(Screen.width - width - 20f, y, width, height);
+                string label = _exceptionDuringLoad
+                    ? "讀取異常 — 返回大廳 (F8)"
+                    : $"讀取逾時 ({(int)_loadingElapsed}s) — 返回大廳 (F8)";
+
+                if (GUI.Button(rect, label, _buttonStyle))
+                {
+                    ReturnToLobby();
+                }
             }
         }
 
