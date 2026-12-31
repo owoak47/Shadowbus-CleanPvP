@@ -19,13 +19,16 @@
    - 「連線錯誤」視窗右上角提供單一原生 `X` 關閉鈕，可直接返回主頁面而不必退回標題畫面。
    - 新增 **讀取逾時（8 秒）或隨時按 `F8` 返回大廳** 防卡死保護。
 
-## 安裝方式（只需做一次）
+## 安裝與啟動流程（只需做一次，之後全自動更新）
 
-1. 從右側 **[Releases](https://github.com/owoak47/Shadowbus-CleanPvP/releases/latest)** 下載：
-   - `Shadowbus.dll` → 放進你的 Steam 遊戲目錄 `Shadowverse\BepInEx\plugins\Shadowbus.dll`
-   - `一鍵更新並啟動_Shadowverse.cmd`（選用）→ 放在 `Shadowverse\` 根目錄，以後雙擊它即可先更新再進遊戲。
-2. 若使用 Radmin VPN 連線，開房方執行一次 `Setup_Radmin_Host.cmd` 放行僅限 Radmin 網段（`26.0.0.0/8`）的 `TCP 29600` 防火牆規則即可。
-3. **（選用）私人資源同步接口 `Sync_Assets.cmd`**：
-   - 本專案**不內嵌**任何第三方或版權資源網址。
-   - 若房主私下提供自架鏡像網址（例如 Radmin 內網 `http://26.x.x.x:29605`、私人 `.zip` 連結或本機備份路徑），執行 `Sync_Assets.cmd` 並貼上私訊取得的位址，即可自動增量同步缺少的素材到 `%USERPROFILE%\AppData\LocalLow\Cygames\Shadowverse\`（已存在的檔案會自動跳過，並將位址保存在本機 `Mods\asset_source.txt`）。
-4. 之後只要本專案發布新 Release，你的遊戲就會**自動更新**，無需再手動下載覆蓋！
+1. **準備素材（首次）**：先透過 Steam 安裝《Shadowverse》，若缺少 13.6 GB 遊戲素材，先用 ShadowAlter 簡易開啟載完素材即可關閉 ShadowAlter。
+2. **安裝本版模組**：從右側 **[Releases](https://github.com/owoak47/Shadowbus-CleanPvP/releases/latest)** 下載：
+   - `Shadowbus.dll` → 放進 Steam 遊戲目錄 `Shadowverse\BepInEx\plugins\Shadowbus.dll`
+   - `Sync_And_Launch_CleanPvP.cmd` → 放進 Steam 遊戲根目錄 `Shadowverse\`
+   - `Setup_Radmin_Host.cmd` → 若要當房主用 Radmin 直連，執行一次放行僅限 Radmin（`26.0.0.0/8`）的 `TCP 29600` 防火牆規則。
+3. **一鍵同步素材 + 自動從 GitHub 更新 + 啟動**：
+   - 雙擊 **`Sync_And_Launch_CleanPvP.cmd`**：
+     - 若偵測到 `LocalLow` 缺少素材或 `card_master_1`，會自動把你本機 ShadowAlter 載好的素材與 `card_master_1` 搬移到 Steam `LocalLow`（已存在則直接跳過）。
+     - 自動檢查 GitHub 最新 Release 並更新 `Shadowbus.dll`。
+     - 自動啟動 Steam 繁中雙人版《Shadowverse》！
+4. **（選用）私人鏡像同步 `Sync_Assets.cmd`**：也可貼上房主私訊提供的自架鏡像網址（如 Radmin 內網 `http://26.x.x.x:29605`）或 `.zip` 連結進行增量同步。
